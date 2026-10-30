@@ -24,7 +24,14 @@ export default defineConfig({
       // The workspace packages compile to CommonJS outside node_modules, which
       // Vite's default commonjsOptions would leave untouched.
       commonjsOptions: { include: [/node_modules/, /packages[\\/](core|webdav)[\\/]dist[\\/]/] },
-      rollupOptions: { input: { index: resolve(__dirname, 'src/main/index.ts') } },
+      rollupOptions: {
+        input: { index: resolve(__dirname, 'src/main/index.ts') },
+        // `ws` treats these peer dependencies as optional and falls back to its
+        // built-in JavaScript implementations when they are absent. Keeping
+        // them external lets that guarded require fail inside `ws`'s try/catch
+        // instead of turning the missing optional package into a startup crash.
+        external: ['bufferutil', 'utf-8-validate'],
+      },
     },
   },
   preload: {

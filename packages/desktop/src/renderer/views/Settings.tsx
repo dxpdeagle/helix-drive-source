@@ -18,45 +18,49 @@ export function Settings({ snapshot }: { snapshot: GroupSnapshot }): React.React
   return (
     <div className="view settings-page">
       <div className="settings-grid">
-      <ProfileCard snapshot={snapshot} />
-      <StorageCard snapshot={snapshot} />
-      <AppearanceCard snapshot={snapshot} />
-      <DriveCard snapshot={snapshot} />
-      <ConnectionCard snapshot={snapshot} />
-      {canManage ? <GroupCard snapshot={snapshot} /> : null}
-      <section className="card settings-card">
-        <h3 className="card-title">This app</h3>
-        <div className="settings-row" style={{ borderBottom: 'none' }}>
-          <div>
-            <div className="name">Quit Helix</div>
-            <div className="desc">Closes the window and stops the node. Group members can no longer fetch pieces this PC stores.</div>
-          </div>
-          <Button onClick={async () => {
-            try {
-              await expect(api().quit());
-            } catch (err) {
-              store.toast('error', err instanceof Error ? err.message : String(err));
-            }
-          }}>
-            Quit
-          </Button>
+        <div className="settings-column">
+          <ProfileCard snapshot={snapshot} />
+          <AppearanceCard snapshot={snapshot} />
+          <ConnectionCard snapshot={snapshot} />
+          <section className="card settings-card">
+            <h3 className="card-title">This app</h3>
+            <div className="settings-row" style={{ borderBottom: 'none' }}>
+              <div>
+                <div className="name">Quit Helix</div>
+                <div className="desc">Closes the window and stops the node. Group members can no longer fetch pieces this PC stores.</div>
+              </div>
+              <Button onClick={async () => {
+                try {
+                  await expect(api().quit());
+                } catch (err) {
+                  store.toast('error', err instanceof Error ? err.message : String(err));
+                }
+              }}>
+                Quit
+              </Button>
+            </div>
+          </section>
         </div>
-      </section>
-      <section className="card settings-card">
-        <h3 className="card-title">Leaving the group</h3>
-        {!canManage ? null : (
-          <Notice tone="warn">
-            You are an admin. Leaving can leave the group without admin access if other admins are
-            absent; other admins can recover through signed endorsements.
-          </Notice>
-        )}
-        <div className="row" style={{ marginTop: 10 }}>
-          <Button variant="danger" onClick={() => setLeaveOpen(true)}>
-            Leave group…
-          </Button>
-          <span className="muted">Helix {snapshot.appVersion} · {snapshot.platform} · keys in {snapshot.vaultDescription}</span>
+        <div className="settings-column">
+          <StorageCard snapshot={snapshot} />
+          <DriveCard snapshot={snapshot} />
+          {canManage ? <GroupCard snapshot={snapshot} /> : null}
+          <section className="card settings-card">
+            <h3 className="card-title">Leaving the group</h3>
+            {!canManage ? null : (
+              <Notice tone="warn">
+                You are an admin. Leaving can leave the group without admin access if other admins are
+                absent; other admins can recover through signed endorsements.
+              </Notice>
+            )}
+            <div className="row" style={{ marginTop: 10 }}>
+              <Button variant="danger" onClick={() => setLeaveOpen(true)}>
+                Leave group…
+              </Button>
+              <span className="muted">Helix {snapshot.appVersion} · {snapshot.platform} · keys in {snapshot.vaultDescription}</span>
+            </div>
+          </section>
         </div>
-      </section>
       </div>
 
       {leaveOpen ? <LeaveModal onClose={() => setLeaveOpen(false)} /> : null}
