@@ -21,7 +21,6 @@ import {
   IconAlert,
   IconCheck,
   IconDrive,
-  IconLink,
   IconOpen,
   IconPlus,
   IconUsers,
@@ -33,6 +32,7 @@ export function Dashboard({ snapshot }: { snapshot: GroupSnapshot }): React.Reac
   const manageMembers = snapshot.self.capabilities.includes('manage_members');
   return (
     <div className="view">
+      <StorageNetwork snapshot={snapshot} />
       <TopCards snapshot={snapshot} />
       <MyContribution snapshot={snapshot} />
       <MembersCard snapshot={snapshot} manageMembers={manageMembers} />
@@ -44,102 +44,96 @@ export function Dashboard({ snapshot }: { snapshot: GroupSnapshot }): React.Reac
   );
 }
 
+function StorageNetwork({ snapshot }: { snapshot: GroupSnapshot }): React.ReactElement {
+  const { capacity, group, members } = snapshot;
+  const percent = capacity.contributed > 0 ? Math.min(100, Math.max(0, capacity.used / capacity.contributed * 100)) : 0;
+  const people = [...members].sort((a, b) => Number(b.contributionBytes > 0) - Number(a.contributionBytes > 0) || a.displayName.localeCompare(b.displayName));
+  return (
+    <section className="card storage-network">
+      <div className="storage-network-head">
+        <div><div className="eyebrow">SPACE IN THIS DRIVE</div><h2>{group?.groupName ?? 'Your shared drive'}</h2><p>See who shares space and how much is in use.</p></div>
+        <span className="storage-copy-badge">{capacity.replicationFactor} copies for safety</span>
+      </div>
+      <div className="storage-tree">
+        <div className="storage-root-node" style={{ '--used-angle': `${percent * 3.6}deg` } as React.CSSProperties}>
+          <div className="storage-ring-core"><span className="storage-ring-kicker">SHARED SPACE</span><strong>{bytesText(capacity.contributed)}</strong><span className="storage-ring-meta">{members.length} {members.length === 1 ? 'person' : 'people'}</span></div>
+        </div>
+        <div className="storage-root-caption"><strong>{bytesText(capacity.usable)}</strong> room for new files <span>based on {capacity.replicationFactor} copies</span></div>
+        <div className="storage-tree-trunk" aria-hidden="true" />
+        {people.length ? <div className="storage-tree-people">{people.map((member, index) => (
+          <article className="storage-person" key={member.deviceId} style={{ '--tree-order': index } as React.CSSProperties}>
+            <div className="storage-person-top"><span className="storage-avatar">{member.displayName.slice(0, 1).toUpperCase()}</span><span className={`storage-person-status ${member.online ? 'is-online' : ''}`} /><div className="storage-person-name"><strong>{member.isSelf ? 'You' : member.displayName}</strong><span>{member.online ? 'Online' : 'Offline'}</span></div></div>
+            <div className="storage-person-stats"><div><span>Shares</span><strong>{member.contributionBytes > 0 ? bytesText(member.contributionBytes) : 'No space yet'}</strong></div><div><span>Stores</span><strong>{bytesText(member.storedBytes)}</strong></div></div>
+            <div className="storage-person-bar"><span style={{ width: `${member.contributionBytes > 0 ? Math.min(100, member.storedBytes / member.contributionBytes * 100) : 0}%` }} /></div>
+          </article>
+        ))}</div> : <div className="storage-tree-empty">No members yet. Invite someone to share this drive.</div>}
+      </div>
+      <div className="storage-network-legend"><span><i className="legend-used" />{bytesText(capacity.used)} stored</span><span><i className="legend-free" />{bytesText(capacity.contributed)} shared across PCs</span><small>Files may be unavailable while their PCs are offline.</small></div>
+    </section>
+  );
+}
+
 /* --- top row ----------------------------------------------------------- */
 
 function TopCards({ snapshot }: { snapshot: GroupSnapshot }) {
-  const { peers, group, counts, capacity, settings } = snapshot;
+  const { peers, group, counts, settings } = snapshot;
   const connection = peers.onlineCount > 1 ? 'good' : peers.onlineCount === 1 ? 'good' : 'warn';
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+    <div className="dashboard-summary-grid">
       <section className="card">
         <h3 className="card-title">
-          <IconUsers size={15} /> Connection
+          <IconUsers size={15} /> People
           <span className="aux">{group?.groupName}</span>
         </h3>
         <div className="row">
           <Dot tone={connection} pulse={peers.onlineCount <= 1} />
           <span style={{ fontWeight: 600 }}>{peers.onlineCount}</span>
           <span style={{ color: 'var(--text-soft)' }}>
-            of {peers.totalMembers} member PC{peers.totalMembers === 1 ? '' : 's'} online
+            online out of {peers.totalMembers}
           </span>
         </div>
         <ul className="list-flush" style={{ marginTop: 10 }}>
           <li>
             <span className="muted" style={{ minWidth: 110 }}>
-              On your LAN
+              Nearby PCs
             </span>
             {peers.lan > 0 ? `${peers.lan} member${peers.lan === 1 ? '' : 's'}` : 'nobody found yet'}
           </li>
           <li>
             <span className="muted" style={{ minWidth: 110 }}>
-              Direct / relay
+              Other links
             </span>
             {peers.direct > 0 || peers.relay > 0 ? `${peers.direct} direct · ${peers.relay} relay` : 'none'}
           </li>
           <li>
             <span className="muted" style={{ minWidth: 110 }}>
-              Rendezvous
+              Link service
             </span>
             {peers.rendezvousConfigured ? 'configured' : 'not set (LAN only)'}
-          </li>
-          <li>
-            <span className="muted" style={{ minWidth: 110 }}>
-              Listening port
-            </span>
-            {group?.tcpPort ? group.tcpPort : 'starting…'}
           </li>
         </ul>
       </section>
 
       <section className="card">
         <h3 className="card-title">
-          <IconDrive size={15} /> Shared drive
+          <IconDrive size={15} /> Your files
         </h3>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
           <Metric label="Files" value={counts.files.toLocaleString()} />
           <Metric label="Folders" value={(counts.dirs - 1 >= 0 ? counts.dirs : 0).toLocaleString()} />
           <Metric label="In trash" value={counts.trashedCount.toLocaleString()} />
           <Metric
-            label="Conflicts"
+            label="Needs a look"
             value={counts.conflictCount.toLocaleString()}
             tone={counts.conflictCount > 0 ? 'warn' : ''}
           />
         </div>
-        <div className="meter" style={{ marginTop: 12 }}>
-          <div className="labels">
-            <span>
-              Total content <strong>{bytesText(counts.bytes)}</strong>
-            </span>
-            <span>replication ×{settings?.replicationFactor ?? 2}</span>
-          </div>
-        </div>
+        <div className="summary-footer">{bytesText(counts.bytes)} in files · {settings?.replicationFactor ?? 2} copies</div>
         <Button small style={{ marginTop: 14 }} onClick={() => store.navigate('files')}>
           Open the drive
         </Button>
       </section>
 
-      <section className="card">
-        <h3 className="card-title">
-          <IconLink size={15} /> Group storage
-          <span className="aux">×{capacity.replicationFactor} copies</span>
-        </h3>
-        <UsageMeter offered={capacity.contributed} used={capacity.used} caption="Used by the group" />
-        <ul className="list-flush" style={{ marginTop: 12 }}>
-          <li>
-            <span className="muted" style={{ minWidth: 130 }}>
-              Offered by online PCs
-            </span>
-            {bytesText(capacity.onlineContributed)}
-          </li>
-          <li>
-            <span className="muted" style={{ minWidth: 130 }}>
-              Room for new files
-            </span>
-            {bytesText(capacity.usable)}{' '}
-            <span className="muted">(after replication)</span>
-          </li>
-        </ul>
-      </section>
     </div>
   );
 }

@@ -467,7 +467,7 @@ export class HelixRuntime {
         role: member.role,
         isSelf: member.deviceId === selfId,
         isFounder: state.founder === member.deviceId,
-        online: peer?.online ?? false,
+        online: member.deviceId === selfId || peer?.online === true,
         via: peer?.online ? peer.via : undefined,
         rttMs: peer?.rttMs,
         lastSeenAt: peer?.lastSeenAt ?? member.lastSeenAt,

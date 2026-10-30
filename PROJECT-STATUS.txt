@@ -384,19 +384,39 @@ now detect the release when the user checks for updates. Installer was not run
 on this PC, and runtime/Explorer migration checks remain outstanding, so the
 feature tracker remains PROCESSING despite successful release publication.
 
+2026-10-31 - HELIX Crowd UI refresh and storage tree
+User provided four visual references. Summary: images 1-2 use a dark dashboard,
+side navigation, and clear overview cards; image 3 uses premium spacing and
+compact charts; image 4 uses simple storage-provider cards, a space gauge, and
+recent files. Applied the dashboard hierarchy and gauge/tree ideas using the
+existing HELIX logo's blue, cyan, and purple palette instead of importing the
+references' unrelated orange/brand assets. Added a central ring based on actual
+group contributed/used bytes, logical room after replication, and connected
+per-member cards showing offered bytes, stored bytes and online state. Added
+subtle load/hover motion with reduced-motion support; polished Drives cards and
+simplified labels; adjusted the shell and cards for light/dark and narrow views.
+No fake cloud-provider rows or sample data were added. Files changed for this
+UI pass: packages/desktop/src/renderer/styles.css,
+packages/desktop/src/renderer/views/Dashboard.tsx,
+packages/desktop/src/renderer/views/Drives.tsx, and runtime.ts so the local PC
+shows as online in the tree. `npm run typecheck` and `npm run build` passed.
+The UI has not been launched for visual/runtime review yet. Package version is
+being prepared as 0.1.6 so this change is delivered through the updater.
+
 ================================================================================
 
 Last updated: 2026-10-31 (Asia/Karachi)
 Repository: D:\HELIX FINAL
 GitHub: https://github.com/dxpdeagle/helix-drive
-Current source commit: 53d3cf0 (multi-drive release source; status-only follow-up may advance main)
-Current desktop release: v0.1.5
+Current source commit: 53d3cf0 (multi-drive release source; UI pass is pending commit)
+Current desktop release: v0.1.5 (0.1.6 UI update in progress)
 Release: https://github.com/dxpdeagle/helix-drive/releases/tag/v0.1.5
 
 ================================================================================
 ACTIVE TASK TRACKER
 ================================================================================
 MULTI-DRIVE / DRIVES-FIRST / CUSTOM DRIVE NAMES: PROCESSING
+UI REFINEMENT / STORAGE TREE / HELIX PALETTE: PROCESSING
 User request: unlimited drive entries (no artificial software count cap),
 user-chosen drive names, optional invitations, shared finite storage budget,
 and a Drives-first app flow. Work started 2026-10-31.
@@ -414,9 +434,9 @@ BLOCKED: none.
 KNOWN LIMITATIONS: only the selected drive's HelixNode and Explorer mount run in
 the active desktop context; switching stops the previous node. Drive letters
 remain finite. New drives can be created with zero local contribution; logical
-capacity depends on actual peer contributions and replication. No installer or
-Windows Explorer validation was run on this PC; CI packaged and published the
-installer but did not install or exercise Explorer mounting.
+capacity depends on actual peer contributions and replication. v0.1.5 installer
+was packaged/published but was not installed here. Windows Explorer behavior
+and the new UI's visual runtime remain unverified.
 ================================================================================
 
 HANDOFF RULES FOR THE NEXT AI
