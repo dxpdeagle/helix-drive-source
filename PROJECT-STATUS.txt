@@ -530,8 +530,9 @@ Current branch: main. Invite source is prepared locally as v0.1.8; public releas
 Current source package version: 0.1.8
 Latest verified public release/tag: v0.1.7
 https://github.com/dxpdeagle/helix-drive/releases/tag/v0.1.7
-The later Invite page layout changes are local and uncommitted; they are not in
-the published v0.1.7 installer.
+The Invite page update is committed locally and packaged in the v0.1.8 installer.
+The latest verified public release remains v0.1.7; publishing v0.1.8 is blocked by
+an invalid GitHub token and denied outbound network.
 
 ================================================================================
 ACTIVE TASK TRACKER
