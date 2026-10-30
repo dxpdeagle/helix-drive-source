@@ -1,0 +1,837 @@
+================================================================================
+HELIX DRIVE - PRODUCT CONCEPT AND AI HANDOFF
+READ THIS FIRST WHEN CONTINUING THE PROJECT
+================================================================================
+
+PROMPT FOR THE NEXT AI - START WORK FROM HERE
+---------------------------------------------
+You are continuing the HELIX Drive software project in this repository. Read
+this entire file first, then inspect the current source code and git status
+before making changes. Treat the requirements below as the user's active
+request, not as background notes. Do not merely explain or propose a plan:
+implement the feature in the existing project, preserve unrelated work, and
+report honestly what you changed and verified.
+
+CURRENT USER REQUEST
+1. Replace the single-group/single-drive assumption with multiple independent
+   shared drives. Do not impose an arbitrary software limit on how many drives
+   a person can create. Actual storage must remain bounded by real contributed
+   disk space and replication overhead; never display virtual capacity as
+   physically reserved space.
+2. The person creating each drive chooses its name. Ask for a name when creating
+   a drive, validate it, save it, and show that name consistently in HELIX and
+   Windows Explorer where supported.
+3. Creating a drive must not require inviting another person. Owners can create
+   an empty private drive and invite or join members later.
+4. Make the drives list the primary/home experience after any necessary welcome
+   introduction. Users can create a drive, join one with an invite, select a
+   drive, and return to the drives list. Keep data, membership, keys, storage
+   reservations, sync state, and settings isolated per drive.
+5. Preserve and safely migrate existing single-drive installations and data.
+   Do not delete, overwrite, or relocate existing user data without a safe,
+   recoverable migration. Explain unavoidable Windows constraints: drive
+   letters are finite and occupied letters may prevent Explorer mounting, but
+   this must not block creating a logical HELIX drive.
+6. Keep the member/invite experience compatible with the product direction
+   later in this file: invitation acceptance is distinct from creating a group;
+   drive owners need a member list and appropriate approve/decline, role-change,
+   and remove controls, with authorization enforced by the backend.
+
+IMPLEMENTATION WORKFLOW
+- Inspect the actual code and existing architecture first; do not trust old
+  release/build claims without checking the current checkout.
+- Update this file's ACTIVE TASK TRACKER to PROCESSING before implementation.
+- Implement the end-to-end feature through core, persistence/migration, desktop
+  runtime, IPC/preload, and renderer UI wherever those layers exist.
+- Add or update focused automated checks where appropriate, run the relevant
+  checks and desktop build, and fix issues found. Do not claim verification that
+  was not run. Do not publish or deploy unless the user explicitly asks.
+- Update this file with concrete files/features changed, migration behavior,
+  commands actually run and their results, known limitations, and next steps.
+  Only then change the task tracker to DONE. If blocked, keep PROCESSING and
+  name the exact blocker and the next action needed.
+- Do not stop after writing a plan or asking routine questions. Make safe
+  implementation decisions from the code and this handoff, and ask the user
+  only if a decision genuinely blocks safe progress.
+
+END OF NEXT-AI EXECUTION PROMPT
+================================================================================
+
+PROJECT MEMORY MAINTENANCE - KEEP THIS FILE ALIVE
+-------------------------------------------------
+This document is the durable, detailed memory and handoff for HELIX. Every AI
+that works on this project must maintain it as part of the task, so a different
+AI/account can continue without relying on chat history. Do not treat it as a
+one-time summary.
+
+After every meaningful work session, update this file before reporting back:
+1. Refresh the current date, repository/branch/commit only after checking them.
+2. Update ACTIVE TASK TRACKER. Use PROCESSING while work remains. Mark DONE
+   only after implementation and the relevant verification actually succeed.
+3. Keep a dated CHANGE HISTORY entry describing the request, code/docs changed,
+   decisions, migration or compatibility effects, checks/builds run and exact
+   outcomes, and anything still unresolved.
+4. Maintain separate lists for VERIFIED COMPLETE, IN PROGRESS, NOT STARTED,
+   BLOCKED, and KNOWN LIMITATIONS. A feature is complete only with concrete
+   repository or runtime evidence; label historical release notes as historical
+   until checked against the current source/build/release.
+5. Preserve older dated history. Correct stale facts with a new dated note;
+   do not silently erase useful decisions or make unsupported completion claims.
+6. Record the next concrete action so the next AI can start working immediately.
+
+MASTER CONTINUATION PROMPT FOR ANY AI
+=====================================
+Copy/use the instructions in this section as the active project prompt. The
+sections below separate what HELIX is for, what prior notes say was delivered,
+what must be verified now, what is currently processing, and what comes next.
+
+ROLE
+----
+You are the engineer continuing HELIX Drive in this repository. The user wants
+working software, not a plan-only response. Inspect the repository and current
+runtime before editing. Work in the existing architecture, protect user data,
+preserve unrelated local changes, implement end-to-end, and be truthful about
+what you actually built, ran, observed, and could not verify. Speak to the user
+in Roman Urdu unless they ask otherwise; write source comments/docs in the
+project's established language and style.
+
+1. WHAT HELIX DOES
+------------------
+HELIX is a Windows-first desktop app intended to make shared storage drives for
+groups of people. The owner chooses a drive name and contributes real storage
+from a local folder/disk. Members can join a shared drive, add and access files,
+and HELIX coordinates group membership, storage, synchronization, and access.
+The intended user experience is a named drive that can be opened inside HELIX
+and, when Windows integration is available, mounted in File Explorer under an
+available drive letter. Separate drives serve separate groups or purposes,
+such as family, study, or friends. Storage is finite: it comes from actual
+contributions by participating computers, and replication consumes additional
+physical space. HELIX must distinguish contributed/reserved bytes from file
+bytes stored and from usable logical capacity.
+
+The product goal includes inviting people and letting them accept an invitation
+from anywhere, not just on one local network. Remote access depends on actual
+networking infrastructure and configuration. A client-side invite code alone
+does not guarantee a reachable connection. Do not claim public WAN support,
+relay availability, cloud accounts, or production readiness without a deployed
+service and successful end-to-end evidence.
+
+2. WHAT PRIOR PROJECT NOTES SAY EXISTS - VERIFY IN SOURCE
+--------------------------------------------------------
+The previous project handoff recorded the following implementation history.
+Treat it as a map for inspection, not proof that the current checkout/release
+still contains it. Verify each item before relying on it or calling it complete:
+
+[HISTORICAL - RECHECK]
+- Electron/desktop app with renderer UI, main-process runtime and IPC/preload.
+- Core node/group, local profile/secrets, file storage and synchronization code.
+- Create/join group flows and signed invite-code flow.
+- File browsing and group storage/member information screens.
+- Windows Explorer mounting through a native filesystem driver when installed,
+  with a WebDAV mapping fallback when that driver is unavailable.
+- Settings for drive letter and mount-on-start.
+- Update-check functionality previously configured against GitHub Releases.
+- Rendezvous server source and a Render deployment blueprint were reported;
+  public deployment and cross-network joining were not confirmed.
+- Last recorded source commit was ee7fd2d and last recorded desktop release was
+  v0.1.4. These values are historical. Check git and GitHub/current artifacts.
+
+For every feature, record one of: VERIFIED WORKING (include evidence), PRESENT
+IN SOURCE BUT NOT RUNTIME-VERIFIED, PARTIAL, BROKEN, NOT IMPLEMENTED, or UNKNOWN.
+Do not use a vague label like “done” without saying what passed and how.
+
+3. CURRENT USER REQUIREMENTS
+----------------------------
+The latest active product request is:
+- Support multiple independently selectable logical shared drives, with no
+  arbitrary product-imposed count cap. Real local space, peer contributions,
+  replication, performance, and OS mount constraints remain finite.
+- Let the creator choose and edit the drive's display name (subject to safe
+  validation); show it throughout the app and in Explorer where supported.
+- Do not force the creator to invite someone when creating a drive. Empty and
+  private drives are valid. Invite/join should be optional later actions.
+- After any welcome/introduction, make the Drives list the primary home screen.
+  From there users can create a drive, join via invitation, select/open a drive,
+  and switch back to the list.
+- Keep each drive's group identity, membership, permissions, cryptographic
+  material, profile, data root, sync/network state, quota accounting, settings,
+  and mount state correctly isolated. A user switching drives must never see or
+  write to another drive's data by accident.
+- Safely migrate existing single-drive users. Preserve files and keys, maintain
+  backward compatibility where possible, and make migrations recoverable.
+  Never silently delete/reset an invalid or partially migrated profile.
+- A logical drive can be created even if Windows has no free drive letter.
+  Mounting is a separate optional action; explain the finite D:–Z: letter pool
+  and occupied letters rather than presenting it as an app drive-count limit.
+- Membership/invitation management direction: a member can accept an invite
+  separately from creating a group; owners/managers should be able to inspect
+  membership and pending requests and use authorized approve/decline, role
+  change, and remove actions. Enforce authorization in core/backend, not only
+  by hiding UI buttons. Re-check what is already implemented before changing it.
+
+4. CURRENT PROCESSING TASK
+--------------------------
+MULTI-DRIVE / DRIVES-FIRST / USER-CHOSEN DRIVE NAMES is PROCESSING.
+The implementation has not been verified complete. The next AI must:
+1. Inspect git status, branch, HEAD, package scripts and versions; inspect the
+   full existing PROJECT-STATUS.txt and relevant README/drive/sharing docs.
+2. Trace the single-drive lifecycle from profile load through node creation,
+   storage paths, IPC, UI selection, and Explorer mount/unmount.
+3. Design a catalog/index for multiple drives with safe startup selection and
+   migration from the existing single-drive profile. Avoid duplicating or
+   relocating user data unless a tested, recoverable migration requires it.
+4. Implement creation with a required user-supplied name, safe validation,
+   isolated state and storage context, and no mandatory invitation.
+5. Implement listing, selecting/switching, opening and optional joining. Keep
+   one logical record per drive; handle duplicate group IDs, corrupt catalog,
+   interrupted writes and unavailable/removed storage safely.
+6. Update IPC/preload contracts and renderer state/navigation. Drives should
+   be the home after welcome; users should not be trapped in create/join setup.
+7. Support multiple mount records safely if architecture allows. Do not reuse a
+   drive letter already occupied by Windows or another HELIX drive. A drive
+   without a mount must remain visible/openable in HELIX.
+8. Audit quota and replication math against actual reserved storage. Capacity
+   must not be fabricated by combining host-reported disk free space with an
+   unrelated quota. Clarify physical offered, physical used, logical available.
+9. Update docs and this status file. Run relevant typecheck/build and targeted
+   checks; test migration and independent drive isolation if test infrastructure
+   exists. Do not publish a release unless the user explicitly asks.
+10. Report changed files, behaviors, migration safety, commands and exact
+    outcomes, and remaining limitations. Change PROCESSING to DONE only when
+    implementation and relevant checks/build complete successfully.
+
+Important design clarification: “unlimited drives” means no arbitrary HELIX
+count limit; it does not promise unlimited bytes, Windows letters, connections,
+or machine resources. Never truncate or silently replace a user-chosen name.
+
+5. FUTURE WORK / BACKLOG (RE-PRIORITIZE WITH USER'S LATEST REQUEST)
+------------------------------------------------------------------
+After multi-drive fundamentals, inspect and reconcile these requested product
+directions with the actual code before implementation:
+- Drives-first onboarding and a short introduction explaining the app.
+- Invitation acceptance that is distinct from group creation.
+- Owner/member management: member/group list, pending approval where supported,
+  approve/decline, role updates, removal, and appropriate confirmation/errors.
+- Secure removal and role changes, including key rotation/revocation so removed
+  members cannot keep accessing future content. Document limits for data already
+  copied to a peer.
+- Reliable cross-network joining through a deployed, authenticated rendezvous
+  or relay service; validate two computers on different networks end-to-end.
+- Automatic app updates backed by actual published release metadata/assets;
+  distinguish “check” from a fully verified install/update flow.
+- Optional Google sign-in only if a real OAuth client, backend/session design,
+  privacy handling, and recovery flow are implemented. Do not call a local
+  invite code “Google login” or promise one-click auth without the service.
+- Polish UI after the user supplies the visual direction. Preserve usability
+  while keeping implementation controls functional and accessible.
+- Security review of IPC sender validation, renderer navigation restrictions,
+  secret storage, invite persistence/approval, remote networking and update
+  downloads. Report findings and evidence; do not assert security by design
+  alone.
+
+6. PROJECT STATUS RULE - REQUIRED ON EVERY TASK
+-----------------------------------------------
+The status tracker is a workflow state, not a marketing label:
+- Before substantive implementation starts, set the named task to PROCESSING
+  and add the start date and concise scope.
+- Keep it PROCESSING during coding, migration work, review, builds, or while a
+  required check is failing or not yet run.
+- Once the code change is complete, run relevant verification. Only if required
+  checks/build pass, update the task to DONE and add a dated completion entry
+  containing the actual evidence. If no test/build was run, do not claim full
+  completion; explain why and leave PROCESSING or mark BLOCKED with cause.
+- Keep completed tasks in history; starting a later task must not erase them.
+  Add a new tracker line for the new task.
+- At the end of each session update Last updated, verified baseline, status
+  categories, change history and next action. A second AI should be able to
+  continue without asking the user to repeat known requirements.
+- If blocked by environment/tooling, record the exact error and what could not
+  be inspected or verified. Do not turn a tool failure into a claim that source
+  code is broken or that implementation succeeded.
+
+7. REQUIRED RESPONSE AFTER EACH WORK SESSION
+--------------------------------------------
+Respond to the user in Roman Urdu with: what changed, what works now, which
+commands/checks were actually run and their result, whether the tracker remains
+PROCESSING or became DONE, known limitations, and the next concrete step. Keep
+the handoff document current before reporting. Do not ask the user routine
+questions already answered by this file; use safe defaults and continue.
+
+END MASTER CONTINUATION PROMPT
+================================================================================
+
+PRODUCT PURPOSE AND CONCEPT
+--------------------------
+HELIX is intended to let people create named shared drives and collaborate with
+friends/family/groups. A user contributes a chosen amount of real disk capacity;
+the app uses that capacity to store group files, synchronize content among
+members, and expose a selected shared drive in the desktop app and (on Windows,
+where configuration allows) File Explorer. Group ownership and membership
+control access. Multiple logical drives should support separate purposes and
+member sets, while consuming only the real storage available on participating
+machines. Replication can reduce usable logical capacity, so the UI must explain
+the difference between offered physical space, data used, and room remaining.
+
+The product is intended to work beyond a single LAN, so remote connection,
+invitation acceptance, and rendezvous/relay deployment matter. A source-code
+implementation or deployment blueprint is not proof that a public service is
+deployed or that cross-network joining works. Mark these separately and require
+real end-to-end evidence. Do not imply Google sign-in, public hosting, public
+relay, approvals, encryption guarantees, or production readiness unless the
+current implementation and configuration prove them.
+
+PRODUCT AND ARCHITECTURE MAP
+---------------------------
+Keep this map synchronized with the current repository after inspecting it:
+- packages/core: group/node behavior, local profiles and secrets, storage and
+  synchronization logic, invite and membership rules.
+- packages/desktop: desktop main process/runtime, IPC/preload boundary, renderer
+  UI/onboarding, local drive mounting and Windows integration.
+- packages/webdav: Windows Explorer fallback mapping when the native filesystem
+  driver is unavailable. Report this fallback's real Windows limitations.
+- docs: setup, Windows drive, sharing, and architecture documentation.
+- PROJECT-STATUS.txt: this project memory and cross-AI execution prompt.
+
+The old single-group design and one active mounted drive are important migration
+risks for the current multi-drive task. The implementation must isolate
+each drive's group identity, profile, keys, local data, membership, settings,
+network/sync runtime, storage accounting, and mount state; explicitly migrate
+the existing single-drive installation without losing data. Windows Explorer
+drive letters are finite, so a logical drive must still be creatable when no
+free letter is available. Never treat a user-selected quota as pre-filled
+content or claim that capacity is physically reserved unless the code actually
+reserves/checks the disk space.
+
+CURRENT VERIFIED BASELINE (RECHECK BEFORE RELYING ON IT)
+-------------------------------------------------------
+At the last handoff this file recorded repository commit ee7fd2d and desktop
+release v0.1.4. These are historical recorded values, not a claim about the
+current checkout. Verify git branch/status/HEAD, package versions, release
+artifacts, and current implementation before describing them as current.
+Prior project notes reported a WebDAV Explorer fallback, an optional native
+filesystem driver, and a rendezvous server source/Render Blueprint. The public
+Render service and WAN end-to-end behavior were explicitly not verified. Check
+the current source and deployment state before upgrading any of these notes.
+
+DATED CHANGE HISTORY
+--------------------
+2026-10-31 - Handoff prompt and living-memory requirement
+User asked that this TXT fully explain HELIX's purpose, completed updates, work
+in progress, and keep being updated like durable project memory. Added this
+memory-maintenance contract, purpose/architecture overview, verification rules,
+and historical-baseline caveat. Current multi-drive implementation remains
+PROCESSING until code, migration, and relevant build/checks are complete.
+
+2026-10-31 - Earlier multi-drive attempt blocked by workspace tools
+The earlier attempt failed to launch the command runner and did not inspect or
+change source. This was superseded later on 2026-10-31 when elevated PowerShell
+access became available; see the entry below.
+
+2026-10-31 - Multi-drive implementation resumed; catalog safety groundwork
+Repository access was restored using per-command elevated PowerShell. Git
+reports existing user changes on main at ee7fd2d: config.ts, index.ts, node.ts,
+runtime.ts, and untracked core/src/drives.ts. These were preserved and treated
+as in-progress scaffold. Root scripts and current source were inspected. The
+existing scaffold had a catalog type/store and runtime fields, but the runtime
+still created one global node and no Drives UI or catalog migration/switching
+flow was wired. ProfileStore also converted unreadable/corrupt profiles into a
+blank profile, which could overwrite user data on later save.
+This session added explicit catalog summary typing, made corrupt profiles fail
+closed while preserving their bytes, made catalog temp writes unique and
+cleaned up failed temp writes, and added focused core tests for catalog
+round-trip/corruption preservation and invalid profile preservation. This was
+followed by the implementation entry below.
+
+2026-10-31 - Multi-drive catalog, runtime contexts, and Drives home implemented
+Preserved the pre-existing local multi-drive edits. Added catalog-backed legacy
+migration without moving profile.json, secrets.bin, operation logs, or chunk
+storage. New creates and invite joins use a per-drive profile and DPAPI vault;
+group IDs keep operation logs distinct, and selected-drive operations use that
+drive's profile store. Added Drives home/list, create-empty (zero contribution),
+join-by-invite, switch, and rename controls, plus typed IPC/preload methods.
+Pending membership no longer hides the Drives home. Invalid catalog/profile/
+vault data now fails closed and remains on disk instead of silently generating
+replacement identity or keys. Empty drive creation skips the contribution free-
+space check; user-contributed space still follows the existing physical-volume
+check. No drive-count cap was added. Explorer mounting remains a one-active-
+drive convenience: mount failure does not undo logical drive creation.
+
+Changed: packages/core/src/config.ts, drives.ts, index.ts, node.ts,
+test/core.test.ts; packages/desktop/src/main/ipc.ts, runtime.ts, vault.ts,
+preload/index.ts, shared/types.ts, renderer/app/App.tsx, renderer/state.ts,
+renderer/views/Drives.tsx. Verification: `npm run typecheck` passed across
+core/WebDAV/rendezvous/desktop; `npm test` passed 16/16 including catalog
+corruption/profile preservation and two-node identity/key/profile/storage-root
+isolation; `npm run build` passed for core, WebDAV, and desktop; `git diff
+--check` passed. No Electron interactive run, Windows Explorer mount test,
+legacy-profile migration integration test, join approval two-device test, or
+multi-drive restart test was run. Keep PROCESSING until those runtime checks are
+added/run and any resulting defects are fixed. Next: exercise the desktop flow
+with a legacy profile fixture and two created drives; check occupied/no-free-
+letter mount behavior on Windows.
+
+================================================================================
+
+Last updated: 2026-10-31 (Asia/Karachi)
+Repository: D:\HELIX FINAL
+GitHub: https://github.com/dxpdeagle/helix-drive
+Current source commit: ee7fd2d
+Current desktop release: v0.1.4
+Release: https://github.com/dxpdeagle/helix-drive/releases/tag/v0.1.4
+
+================================================================================
+ACTIVE TASK TRACKER
+================================================================================
+MULTI-DRIVE / DRIVES-FIRST / CUSTOM DRIVE NAMES: PROCESSING
+User request: unlimited drive entries (no artificial software count cap),
+user-chosen drive names, optional invitations, shared finite storage budget,
+and a Drives-first app flow. Work started 2026-10-31.
+Do not change this to Done until code, migration, relevant checks and build
+finish. If blocked, leave Processing and explain the exact blocker.
+VERIFIED COMPLETE (source/check evidence only): catalog/profile/vault corruption
+preservation tests; two-node group/key/profile/storage-root isolation; workspace
+typecheck and build; Drives list/create/join/switch/rename is in source. Desktop
+runtime and Windows mount behavior are not runtime-verified.
+IN PROGRESS: legacy migration integration, restart/switch runtime verification,
+occupied/no-free-letter Explorer behavior, and end-to-end joining/approval.
+NOT STARTED: simultaneous multi-drive Explorer mounts; WAN joining a secondary
+drive across two PCs.
+BLOCKED: none.
+KNOWN LIMITATIONS: only the selected drive's HelixNode and Explorer mount run in
+the active desktop context; switching stops the previous node. Drive letters
+remain finite. New drives can be created with zero local contribution; logical
+capacity depends on actual peer contributions and replication. No installer or
+Windows Explorer validation was run in this session.
+================================================================================
+
+HANDOFF RULES FOR THE NEXT AI
+-----------------------------
+This is the current project handoff. Start by checking git status, branch,
+latest commit, package versions, and the user's latest request. Read README.md,
+docs/windows-drive.md, and docs/network-sharing.md. Do not use the old
+2026-10-30 status claims as current facts; this file replaces that stale status.
+
+The user prefers replies in Roman Urdu and reusable technical prompts in
+English. Work autonomously, make safe implementation choices, preserve existing
+data, and report observed evidence separately from assumptions. Never claim a
+build, test, installer, driver mount, deployment, or internet connection passed
+unless it was actually verified. Never include real invite codes, private keys,
+tokens, passwords, or other secrets here.
+
+================================================================================
+1. WHAT HELIX IS
+================================================================================
+
+Helix is a Windows desktop application for groups of friends or family to use
+their own computers' storage as a private shared drive. It is not currently a
+website or a centralized cloud-storage company.
+
+Each member:
+  - Installs Helix on their Windows PC.
+  - Chooses a local fixed-disk storage location and an explicit contribution
+    limit for a particular group drive.
+  - Joins that group using its signed, expiring invite QR/code.
+  - Waits for an existing group admin to approve the join request.
+  - Can use the shared group files from the Helix app and, when mounted, a
+    Windows Explorer drive letter.
+
+Files are split into chunks, encrypted before transfer, and replicated across
+member PCs. The rendezvous relay is for peer discovery/connection and encrypted
+byte forwarding; it is not meant to store the group's file content. A file can
+be unavailable while every member holding its replicas is offline.
+
+Important storage terms:
+  - Contribution/offered bytes = physical local disk capacity this member
+    agrees to reserve for the group.
+  - Logical room for new shared files = user-visible group content capacity
+    after replication. With the current replication factor x2, 250 GB offered
+    may yield about 125 GB of logical new-file room. Actual capacity depends on
+    placement, members' remaining quotas, and online copies.
+  - The app reserves offered space under a Helix-managed folder on the chosen
+    local disk. A mapped Helix drive must never be chosen as the backing store.
+  - An Explorer fallback may display the local host volume's free space because
+    Windows' WebDAV redirector ignores Helix quota values. That display alone
+    does not mean Helix is writing group data to C:.
+
+================================================================================
+2. USER'S NEW PRODUCT DIRECTION - MULTIPLE DRIVES/GROUPS
+================================================================================
+
+This is the NEXT MAJOR FEATURE. The user has clarified that one Helix
+installation must support multiple separate shared drives/groups.
+
+Examples:
+  - One drive/group for Study, shared with study friends.
+  - A separate Family drive/group with different family members.
+  - A member can create one group and also join other groups.
+  - Each group has its own name, members, invite codes, roles, storage
+    contribution limits, content, replication state, availability, and settings.
+  - At drive creation, the user chooses that drive's display name. It is not
+    forced to use a generated name; the name should appear in Drives and in
+    that drive's Explorer label where supported.
+  - A user may create a drive without inviting anyone. Creating the drive must
+    not force invite creation or an external friend to join.
+  - There is no arbitrary software maximum on how many drives/groups can be
+    created. Actual use is constrained by available physical storage, each
+    group's contribution allocation/replication, runtime resources and the
+    Windows drive letters available for optional Explorer mounts.
+  - Membership and files in one group must not leak into another group.
+  - Each group should be selectable/openable as its own drive, with an
+    independently managed Explorer mount/letter where the Windows design
+    supports it.
+
+New top-level UI direction:
+  - After local setup/sign-in, do not strand a new person on the current
+    Create group / Join with invite choice screen. First show a welcoming
+    introduction that explains what Helix and its main areas do.
+  - The app's main home is a Drives collection/list, not a single-group
+    Dashboard. After the short introduction, open the Drives home.
+  - From Drives, the user can open any existing drive, create a separate
+    drive/group, or accept/join another drive from an invite code/QR.
+  - The user will describe the detailed visual design later. For now, record
+    the flow and build only a simple, usable information architecture. Do not
+    invent a polished final visual design or block progress waiting for it.
+
+Invite and member-management direction:
+  - Separate the two actions: accepting an invite code/QR to join someone
+    else's group, and creating/sending an invite for a group the user manages.
+  - In a selected drive's Invite/Members area, do not show only the current
+    one-action Invite member popup. Provide a complete group roster and
+    management area.
+  - Show the selected group's current members, their role and online/status
+    information, plus pending join requests awaiting approval.
+  - From the same area, an authorized admin can create/copy/show a fresh
+    invite code or QR, approve or decline a pending request, edit an existing
+    member's role, and remove a member with a clear action/confirmation.
+  - Member and pending-request lists are per drive/group. Do not combine
+    different groups' rosters or allow actions to cross group boundaries.
+  - There is no separate cloud contacts/friends database today. Show actual
+    group members and pending requests; do not fabricate a global friend list.
+    A future contacts feature would need its own design and data model.
+
+Hard implementation requirements for multi-drive support:
+  1. Inspect the existing single-group config, profile, secrets, event stream,
+     runtime, storage paths, and Explorer mounting before editing. The current
+     code is built around one optional profile.group and a single HelixNode in
+     the desktop runtime. Do not assume that adding a second card to the UI is
+     enough.
+  2. Choose a migration-safe model for multiple independent group contexts.
+     Each group needs independent group ID, key, operation log, local storage
+     root/quota, relay/discovery state, peer set, pending invitations/requests,
+     sync state, and Explorer mount settings.
+  3. Preserve all existing v0.1.4 single-group profiles, local identity, secrets,
+     reservation files, chunks, and settings. Existing users must not lose or
+     duplicate data when upgrading to the multi-drive format.
+  4. Keep group content keys and files isolated. Never accidentally reuse one
+     group's content key, operation log, member list, quota, or peer state for
+     another group.
+  5. Plan for concurrent nodes/connections and separate lifecycles. Leaving,
+     pausing, withdrawing, restarting, or removing a member from one group must
+     not stop or mutate another group.
+  6. Avoid drive-letter collisions. Define behavior when a selected letter is
+     already assigned, a drive is not mounted, or an existing group is removed.
+  7. Add focused validation for creating/joining two groups, switching between
+     them, simultaneous sync, isolated storage quotas and keys, independent
+     mounts, and migration from a v0.1.4 profile. Never treat a UI mock as
+     proof the core supports multiple groups.
+  8. Report any architectural limit honestly and preserve unrelated changes.
+  9. Define one finite local storage contribution budget and ensure allocations
+     across this PC's drives cannot exceed it or double-count the same bytes.
+     Empty or invite-free drives may still be created without allocating group
+     storage; storage is assigned/used only under explicit local approval.
+     Replication x2 means logical shared-file room is lower than raw physical
+     contribution. Never claim unlimited capacity.
+
+Do not implement Google login as a substitute for multi-group support. Google
+OAuth/account login, cloud identity recovery, Android/iOS clients and public
+web access have been discussed as future ideas, but none is implemented. Device
+identity and group encryption remain separate concerns.
+
+There is no account sign-in system in v0.1.4. Interpret the user's requested
+welcome-after-sign-in as a desired first-run/app-entry experience; do not claim
+that OAuth or user accounts exist. Current membership is device/group invite
+based.
+
+================================================================================
+3. CURRENT IMPLEMENTATION AND RELEASE
+================================================================================
+
+Desktop version 0.1.4 is published. The source commit ee7fd2d is on GitHub main.
+The GitHub release workflow succeeded and uploaded:
+  - Helix-Setup-0.1.4.exe
+  - Helix-Setup-0.1.4.exe.blockmap
+  - latest.yml
+
+Installed Helix has a Check for updates control. The updater checks public
+GitHub Releases and downloads only after the user chooses the update. A future
+desktop release must keep the installer, blockmap and latest.yml in sync.
+
+Features currently present in source:
+  - Electron/TypeScript Windows desktop app and one-click per-machine installer.
+  - Create a group or join using invite code; QR and copy/paste invite support.
+  - Signed, expiring invites; manual admin approval/decline; join notifications.
+  - Group roles and capability checks, member management and storage controls.
+  - File browser, upload/download, folders, move/copy/rename/delete, trash/
+    restore, transfer view and conflict/version handling.
+  - Local profiles and keys; encrypted content chunks and signed group log.
+  - Peer discovery on LAN; secure peer channel; chunk placement, replication,
+    resumable transfers, storage reservation and cache.
+  - Windows drive mount through WinFsp/rclone when available, with local
+    WebDAV fallback; app includes settings and an in-app Files fallback.
+  - Optional TCP rendezvous client and WebSocket-capable relay server.
+  - Render Blueprint at render.yaml and Deploy to Render button in README.md.
+  - Updater and public GitHub release pipeline in .github/workflows/release.yml.
+  - Current single-group app already has a per-group member-management area,
+    manual join-request approval/decline, role changes, member removal, and
+    invite generation. The requested improvement is the unified Drives-first
+    experience and a fuller roster/actions surface, not that the existing
+    join-approval backend is absent.
+
+The published v0.1.4 app still uses a single-group profile model. Multiple
+drives/groups and a Drives-first home screen have NOT been implemented.
+
+================================================================================
+4. PUBLIC RELAY AND INTERNET INVITES
+================================================================================
+
+Relay support was added in v0.1.4:
+  - Client can connect to a raw TCP host:port or secure WSS URL.
+  - WebSocket binary frames are adapted to the existing encrypted peer stream.
+  - WAN invite join sends the signed join request through the relay.
+  - Relay server supports the WebSocket hosting mode and /healthz.
+  - README includes a one-click Render Blueprint deployment link.
+
+USER-DEPENDENT SETUP IS STILL REQUIRED:
+  - The user has not yet deployed the relay into a Render account.
+  - No user's public Render hostname is known.
+  - Worldwide invite joining has NOT been tested between two real PCs.
+
+After the user deploys:
+  1. Deploy the helix-rendezvous Render service from README's Deploy button.
+     User signs into their own Render account and approves the free service.
+     Do not ask for their password or account secret.
+  2. Use the exact generated Render hostname to form
+     wss://<hostname>/relay. Do not invent a hostname.
+  3. In Helix Settings -> Connection settings -> Rendezvous/relay server, set
+     the URL, save and restart. Existing members that need relay reachability
+     should set the same URL too.
+  4. Create a fresh invite after configuring the relay; old invites do not
+     retroactively get a relay address.
+  5. Friend installs Helix, enters the new invite, and the admin approves.
+  6. Validate from a second PC on another network: online presence, join
+     request, approval, file create/upload/download, relay reconnect and offline
+     copy behavior. Record each as passed, failed or not tested.
+
+The relay is a single-process in-memory service. It does not persist the group
+file store and does not provide uptime guarantees. Render free services can
+sleep after 15 minutes without inbound HTTP/WebSocket messages, can take about
+a minute to wake, and share limited monthly instance-hours/bandwidth. Deploys
+and service restarts can break WebSocket connections. Current provider details:
+  https://render.com/docs/free
+  https://render.com/docs/websocket
+Treat Render free as a hobby/testing option, not a production SLA.
+
+================================================================================
+5. ARCHITECTURE AND IMPORTANT PATHS
+================================================================================
+
+Root:
+  package.json, package-lock.json       Workspaces and build commands
+  README.md                             Install, invite, release and relay entry
+  PROJECT-STATUS.txt                    This current handoff
+  render.yaml                           Render WebSocket relay deployment
+  docs/windows-drive.md                 Explorer driver/WebDAV behavior
+  docs/network-sharing.md               LAN/WAN and relay details
+  .github/workflows/release.yml         Windows installer release pipeline
+  scripts/fetch-vendor.mjs              Pinned vendor downloads/hash checking
+  scripts/mount-probe.js                Windows drive diagnostic
+
+packages/core:
+  src/node.ts                           Group lifecycle, invite, membership, sync
+  src/config.ts                         Local profile, group config and secrets
+  src/crypto/identity.ts                Device signing identity
+  src/crypto/invite.ts                  Invite encoding, signature and expiry
+  src/crypto/channel.ts                 Authenticated encrypted peer channel
+  src/crypto/content.ts                 File-content chunk encryption
+  src/net/discovery.ts                  Signed LAN discovery
+  src/net/transport.ts                  TCP and WebSocket streams
+  src/net/rendezvous.ts                 Register/heartbeat/relay client
+  src/oplog/                            Signed operations and materialized state
+  src/storage/chunkstore.ts             Quota, reservation, pinned chunks, cache
+  src/storage/placement.ts              Replication and chunk placement
+  src/transfers/manager.ts              Transfer, resume and backpressure
+  src/vfs/vfs.ts                        Shared virtual filesystem
+
+packages/webdav:
+  src/server.ts                         Loopback WebDAV bridge to core VFS
+  src/mount.ts                          Windows WebDAV drive mapping helpers
+  src/test/webdav.test.ts               WebDAV tests
+
+packages/rendezvous:
+  src/server.ts                         TCP/WebSocket rendezvous and relay
+
+packages/desktop:
+  src/main/runtime.ts                   Desktop bridge to core/services
+  src/main/window.ts                    Electron window and navigation
+  src/main/ipc.ts                       Main-process IPC handlers
+  src/main/fsp-mount.ts                 WinFsp/rclone mount path
+  src/main/updater.ts                   GitHub release updater
+  src/preload/index.ts                  Restricted renderer bridge
+  src/renderer/state.ts                 Renderer application state
+  src/renderer/views/                   Dashboard, Files, onboarding, settings,
+                                        invites, transfers, trash and conflicts
+  resources/vendor/                     Packaged driver/tools/notices
+  build/installer.nsh                   Windows installer driver setup
+
+Multi-group investigation should begin at these files:
+  packages/core/src/config.ts           Current single profile/group shape
+  packages/core/src/node.ts             Current one-group HelixNode state
+  packages/desktop/src/main/runtime.ts  Current single node and service wiring
+  packages/desktop/src/shared/types.ts  Snapshot/IPC payload shapes
+  packages/desktop/src/preload/index.ts IPC calls exposed to UI
+  packages/desktop/src/renderer/state.ts Current onboarding/dashboard state flow
+  packages/desktop/src/renderer/app/App.tsx Current root navigation
+
+================================================================================
+6. WINDOWS DRIVE BEHAVIOR AND STORAGE CAVEATS
+================================================================================
+
+Two Windows paths exist:
+  - Driver mode: bundled WinFsp + rclone should put the Helix drive under
+    Devices and drives and report Helix logical capacity.
+  - Fallback mode: loopback WebDAV drive can appear under Network locations.
+    Windows' WebDAV redirector reports local-volume capacity and may show C:
+    numbers even when Helix's selected data folder is on D: or another disk.
+    That Explorer bar is not proof the backing storage is on C:.
+  - Actual backing storage is determined by the selected local storage location
+    and the Helix Storage/<group-id> subfolder created there.
+  - Do not let the Explorer-mounted Helix drive become the Helix storage root.
+  - WebDAV file-size limits and behavior depend on Windows settings. Do not
+    silently modify registry, services, router, or firewall to compensate.
+
+Previous historical Windows 10 probe evidence:
+  - A prior session listed and read files over a fresh WebDAV mapping.
+  - A later automated session could not establish a mapping because net use
+    requested interactive credentials; that rerun did not verify directory
+    listing. See docs/windows-drive.md for both observations.
+  - The user's recent screenshot showed the filesystem driver missing and the
+    app falling back to WebDAV. The current user's WinFsp install and real
+    driver-mode capacity are not verified.
+
+Before changing storage or multi-drive code, protect:
+  - existing group ID and member identity;
+  - local content key/profile/vault;
+  - operation log and chunk store;
+  - contribution reservation and cache/staging folders;
+  - existing drive letter settings and invite flow.
+Migration must not delete, silently move or overwrite user data.
+
+================================================================================
+7. SECURITY AND PRODUCT LIMITATIONS TO REVISIT
+================================================================================
+
+These were observed in current source during handoff preparation; re-audit the
+exact code before fixing:
+  - packages/desktop/src/main/window.ts allows some navigation using substring
+    checks for localhost/127.0.0.1. Prefer exact parsed origin checks.
+  - packages/desktop/src/main/ipc.ts handlers do not visibly validate the
+    renderer sender frame/origin. Add a shared trusted-sender gate.
+  - packages/core/src/node.ts member removal appends member.remove and closes
+    the peer, but does not rotate the group content key. A removed member that
+    retained old keys/content may still decrypt old content.
+  - Review how a joining device persists the invite content key before approval
+    and how rejection/expiry clears pending local state.
+  - No public security audit, Google OAuth, account recovery, mobile app or
+    multiple-group support exists.
+  - No multi-machine WAN verification has been performed after the relay work.
+  - WinFsp licensing and commercial distribution terms need a deliberate
+    review before paid distribution; consult included vendor notices/current
+    terms rather than assuming bundling is unrestricted.
+  - A file requires at least one online peer holding a valid copy to be usable.
+  - There is no live collaborative editing; concurrent changes become versions/
+    conflicts.
+  - Do not describe an in-memory relay as durable storage or as an always-on
+    global cloud.
+
+================================================================================
+8. VERIFICATION EVIDENCE
+================================================================================
+
+Verified in the repository on 2026-10-31:
+  - npm run typecheck passed for core, webdav, rendezvous and desktop.
+  - npm run build passed for core, webdav and desktop.
+  - npm run build:rendezvous passed.
+  - Local WebSocket-mode relay started; GET /healthz returned HTTP 200 and body
+    ok. This is a local endpoint smoke check only.
+  - Windows installer packaged locally for 0.1.4.
+  - GitHub Actions release workflow completed successfully; public release has
+    EXE, blockmap and latest.yml.
+  - Source commit ee7fd2d was pushed to GitHub main.
+
+Historical or not yet performed:
+  - Old 2026-10-30 notes reported 13/13 core tests at that time; they were not
+    rerun for this handoff.
+  - Previous Windows Explorer probe evidence is documented above and in
+    docs/windows-drive.md; current fallback/driver behavior on the user's PC
+    still needs direct verification.
+  - No test has connected two computers through a public Render deployment.
+  - Render service deployment is pending the user's own account action.
+
+================================================================================
+9. DEVELOPMENT COMMANDS AND NEXT WORK
+================================================================================
+
+From D:\HELIX FINAL in PowerShell:
+  npm ci
+  npm run typecheck
+  npm run build
+  npm run build:rendezvous
+  npm run vendor
+  npm run dist
+
+Current immediate feature request:
+  Make HELIX a multi-drive/multi-group app and change its first-run flow:
+    1. A newcomer gets a short welcome/introduction instead of being forced to
+       choose Create group or Join immediately.
+    2. The main home is a Drives collection, not one group's Dashboard.
+    3. The user names each new drive. Accepting a code/QR joins another
+       independent drive; creating one does not require inviting anyone.
+    4. Each drive has one complete Members/Invites area: current roster, roles,
+       online status, pending join requests, invite creation, approve/decline,
+       role editing and member removal.
+    5. Keep all of those lists/actions scoped to the selected group.
+  The user will give further visual/UI details later. Implement the functional
+  flow without locking in a polished visual style. First inspect and design a
+  data-safe multi-group architecture; do not deliver only a UI mock.
+
+Suggested implementation order:
+  1. Inspect profile/secrets/node/runtime/IPC/state flows and record a migration
+     design that preserves existing single-group data.
+  2. Implement independent group contexts and migration with clear rollback/
+     failure behavior. Make isolation/concurrent lifecycle correctness first.
+  3. Add the Drives collection as the app's first screen: create drive, join via
+     invite, open existing drive. Keep the per-drive workspace simple until the
+     user's detailed design arrives.
+  4. Route every per-drive action through an explicit drive/group ID; do not
+     rely on one hidden global current group.
+  5. Validate two groups on one PC, different memberships and keys, independent
+     storage roots/quotas/mount letters, create/join, leave one while the other
+     remains online, app restart/migration, and updates.
+  6. Update docs and this file with real behavior and verification.
+  7. Separately deploy/test the public WAN relay when the user completes the
+     Render account step.
+
+npm run test runs the core compiled test glob from package.json. Existing source
+also contains WebDAV tests. Pick the relevant test/build/checks for each change;
+state exactly what ran and what remains unverified.
+
+================================================================================
+10. CHANGE LOG
+================================================================================
+
+2026-10-31:
+  Replaced the stale 2026-10-30 PROJECT-STATUS.txt with a current product and
+  AI handoff. Recorded v0.1.4, relay/release evidence, the still-pending Render
+  deployment/WAN test, and the user's new priority: multiple independent drives
+  per Helix installation, Drives-first home surface, and a data-safe migration.
+================================================================================

@@ -2,6 +2,7 @@ export * from './types';
 export * from './ids';
 export * from './hlc';
 export * from './config';
+export * from './drives';
 
 export * from './crypto/identity';
 export * from './crypto/content';

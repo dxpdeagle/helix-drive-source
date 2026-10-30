@@ -227,6 +227,9 @@ export interface HelixBridge {
   installUpdate: () => Promise<IpcResult<null>>;
   onUpdateStatus: (listener: (status: UpdateStatus) => void) => () => void;
   consumeInvite: () => Promise<IpcResult<string | null>>;
+  listDrives: () => Promise<IpcResult<Array<{ groupId: string; name: string; active: boolean; role: string }>>>;
+  selectDrive: (groupId: string) => Promise<IpcResult<null>>;
+  renameDrive: (groupId: string, name: string) => Promise<IpcResult<null>>;
 
   // dialogs
   pickStorageDir: () => Promise<IpcResult<string | null>>;

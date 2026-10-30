@@ -12,8 +12,10 @@ import { Trash } from '../views/Trash';
 import { Settings } from '../views/Settings';
 import { api, expect } from '../api';
 import type { UpdateStatus } from '../../shared/types';
+import { Drives } from '../views/Drives';
 
 const NAV: Array<{ route: Route; label: string }> = [
+  { route: 'drives', label: 'Drives' },
   { route: 'dashboard', label: 'Dashboard' },
   { route: 'files', label: 'Files' },
   { route: 'transfers', label: 'Transfers' },
@@ -24,6 +26,7 @@ const NAV: Array<{ route: Route; label: string }> = [
 ];
 
 const TITLES: Record<Route, string> = {
+  drives: 'Your drives',
   dashboard: 'Dashboard',
   files: 'Shared drive',
   transfers: 'Transfers',
@@ -205,6 +208,7 @@ function Shell(): React.ReactElement {
 
 function RouteView({ route }: { route: Route }) {
   const snapshot = useStore((s) => s.snapshot);
+  if (route === 'drives') return <Drives />;
   if (!snapshot) {
     return (
       <div className="view">

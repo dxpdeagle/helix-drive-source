@@ -44,17 +44,16 @@ export class DesktopVault implements SecretVault {
 
   async load(): Promise<Record<string, string>> {
     if (this.ok) {
+      let sealed: Buffer;
       try {
-        const sealed = await fs.readFile(this.file);
-        if (sealed.subarray(0, 8).toString('binary') === 'DPAPIHEX') {
-          const plain = safeStorage.decryptString(sealed.subarray(8));
-          return JSON.parse(plain) as Record<string, string>;
-        }
+        sealed = await fs.readFile(this.file);
       } catch (err) {
-        if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
-          console.error('vault: could not read the key store', err);
-        }
+        if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return this.fallback.load();
+        throw err;
       }
+      if (sealed.subarray(0, 8).toString('binary') !== 'DPAPIHEX') throw new Error(`The Helix key vault at ${this.file} has an invalid header. It was preserved.`);
+      try { return JSON.parse(safeStorage.decryptString(sealed.subarray(8))) as Record<string, string>; }
+      catch { throw new Error(`The Helix key vault at ${this.file} cannot be decrypted. It was preserved; no replacement keys were generated.`); }
     }
     return this.fallback.load();
   }

@@ -4,18 +4,22 @@ import * as fs from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { app, dialog, Notification, nativeImage, shell } from 'electron';
 import {
   HelixNode,
   decodeInvite,
   inviteExpired,
+  DriveCatalogStore,
   ProfileStore,
 } from '@helix/core';
-import { WebdavServer, mountDrive, unmountDrive, currentMapping, webClientStatus, openInExplorer, davUncPath, disconnectStaleHelixMappings } from '@helix/webdav';import type {
+import { WebdavServer, mountDrive, unmountDrive, currentMapping, webClientStatus, openInExplorer, davUncPath, disconnectStaleHelixMappings, availableLetters } from '@helix/webdav';
+import type {
   Capability,
   DriveEntry,
+  DriveSummary,
   GroupSettings,
+  LocalDriveCatalog,
   SecretVault,
   StoreUsage,
   TransferProgress,
@@ -43,6 +47,7 @@ import type { WindowTarget } from './window';
 
 const SEGMENT_BYTES = 1024 * 1024; // progress granularity for imports/exports
 const PROGRESS_TICK_MS = 150;
+const EMPTY_NODE_KEY = '__helix_empty__';
 const execFileAsync = promisify(execFile);
 
 function friendlyError(err: unknown): string {
@@ -127,6 +132,14 @@ export class HelixRuntime {
   private helixNode?: HelixNode;
   private starting: Promise<void> | null = null;
   private inited: Promise<void> | null = null;
+  private catalogStore: DriveCatalogStore | null = null;
+  private catalog: LocalDriveCatalog = { version: 1, drives: [] };
+  private readonly nodes = new Map<string, HelixNode>();
+  private readonly profileStores = new WeakMap<HelixNode, ProfileStore>();
+  private readonly vaults = new WeakMap<HelixNode, SecretVault>();
+  private workspaceLoaded = false;
+  private workspaceLoading: Promise<void> | null = null;
+  private activeNodeKey: string = EMPTY_NODE_KEY;
   private profileStore: ProfileStore | null = null;
   private vault: SecretVault | null = null;
   private vaultDescriptionValue = 'Private keys are stored on disk.';
@@ -138,6 +151,7 @@ export class HelixRuntime {
   private driveEngine: 'driver' | 'webdav' = 'webdav';
   private driveNote: string | null = null;
   private mountedDriveLetter: string | null = null;
+  private readonly mounts = new Map<string, { server: WebdavServer | null; driver: DriverMount | null; engine: 'driver' | 'webdav'; note: string | null; mountedLetter: string | null }>();
 
   constructor(
     private readonly target: WindowTarget,
@@ -164,7 +178,21 @@ export class HelixRuntime {
       this.vault = vault;
       this.vaultDescriptionValue = vault.description;
       this.profileStore = new ProfileStore(path.join(this.helixDir, 'profile.json'));
+      this.catalogStore = new DriveCatalogStore(path.join(this.helixDir, 'drives.json'));
       await fs.mkdir(this.dataDir, { recursive: true });
+      this.catalog = await this.catalogStore.load();
+      // Non-destructive v0.1.4 migration: keep profile.json and secrets.bin
+      // in place and point the catalog at them. Never move the existing store.
+      const legacy = await this.profileStore.load(deviceLabel());
+      if (legacy.group && !this.catalog.drives.some((d) => d.groupId === legacy.group!.groupId)) {
+        this.catalog.drives.push({ groupId: legacy.group.groupId, name: legacy.group.groupName, storageKey: 'legacy' });
+        this.catalog.activeGroupId ??= legacy.group.groupId;
+        await this.catalogStore.save(this.catalog);
+      }
+      if (this.catalog.activeGroupId && !this.catalog.drives.some((d) => d.groupId === this.catalog.activeGroupId)) {
+        this.catalog.activeGroupId = this.catalog.drives[0]?.groupId;
+        await this.catalogStore.save(this.catalog);
+      }
     })();
     return this.inited;
   }
@@ -175,21 +203,35 @@ export class HelixRuntime {
    * fixed (full disk, storage folder lost, undecryptable key store, ...).
    */
   async node(): Promise<HelixNode> {
+    await this.init();
     if (this.helixNode) return this.helixNode;
     if (!this.starting) {
       this.starting = (async () => {
-        await this.init();
+        const record = this.catalog.drives.find((d) => d.groupId === this.catalog.activeGroupId);
+        const profileStore = record?.storageKey === 'legacy'
+          ? this.profileStore!
+          : record
+            ? new ProfileStore(path.join(this.helixDir, 'drives', record.storageKey, 'profile.json'))
+            : this.profileStore!;
+        const vault = record?.storageKey === 'legacy'
+          ? this.vault!
+          : record
+            ? new DesktopVault(path.join(this.helixDir, 'drives', record.storageKey, 'secrets.bin'))
+            : this.vault!;
         const node = new HelixNode({
           dataDir: this.dataDir,
-          profileStore: this.profileStore!,
-          vault: this.vault!,
+          profileStore,
+          vault,
           appVersion: this.appVersion,
           deviceName: deviceLabel(),
           reserveContribution: true,
         });
         this.wireNode(node);
         await node.start();
+        this.profileStores.set(node, profileStore);
+        this.vaults.set(node, vault);
         this.helixNode = node;
+        this.activeNodeKey = record?.groupId ?? EMPTY_NODE_KEY;
         if (node.profile.group && node.profile.ui.mountOnStart) {
           void this.mountExplorerDrive().catch((err) => {
             this.target.send('ev', { type: 'notice', data: { level: 'warn', message: `Windows drive was not mounted: ${friendlyError(err)}` } });
@@ -202,6 +244,111 @@ export class HelixRuntime {
     }
     await this.starting;
     return this.helixNode!;
+  }
+
+  async listDrives(): Promise<Array<{ groupId: string; name: string; active: boolean; role: string }>> {
+    await this.node();
+    return this.catalog.drives.map((drive) => ({
+      groupId: drive.groupId, name: drive.name, active: drive.groupId === this.catalog.activeGroupId,
+      role: drive.groupId === this.catalog.activeGroupId ? this.helixNode?.state().members.get(this.helixNode.selfId())?.role ?? 'member' : 'member',
+    }));
+  }
+
+  async selectDrive(groupId: string): Promise<void> {
+    if (!this.catalog.drives.some((drive) => drive.groupId === groupId)) throw new Error('That drive is not in this Helix catalog.');
+    if (this.catalog.activeGroupId === groupId && this.helixNode) return;
+    await this.unmountExplorerDrive().catch(() => undefined);
+    await this.helixNode?.stop();
+    this.helixNode = undefined;
+    this.starting = null;
+    this.catalog.activeGroupId = groupId;
+    await this.catalogStore!.save(this.catalog);
+    const next = await this.node();
+    if (next.profile.ui.mountOnStart) await this.mountExplorerDrive().catch(() => undefined);
+    this.target.send('ev', { type: 'state' });
+  }
+
+  async renameDrive(groupId: string, name: string): Promise<void> {
+    const clean = name.trim().replace(/\s+/g, ' ');
+    if (clean.length < 1 || clean.length > 64 || /[<>:"/\\|?*\u0000-\u001f]/.test(clean)) throw new Error('Drive names must be 1–64 characters and cannot contain Windows path characters.');
+    const drive = this.catalog.drives.find((entry) => entry.groupId === groupId);
+    if (!drive) throw new Error('That drive is not in this Helix catalog.');
+    drive.name = clean;
+    if (groupId === this.catalog.activeGroupId) {
+      const node = await this.node();
+      if (!node.profile.group) throw new Error('The selected profile has no group.');
+      node.profile.group.groupName = clean;
+      const store = this.profileStores.get(node) ?? (drive.storageKey === 'legacy' ? this.profileStore : null);
+      if (!store) throw new Error('The selected drive profile is unavailable.');
+      await store.save(node.profile);
+    }
+    await this.catalogStore!.save(this.catalog);
+  }
+
+  async createDrive(params: CreateGroupParams): Promise<void> {
+    const name = params.groupName.trim().replace(/\s+/g, ' ');
+    if (name.length < 1 || name.length > 64 || /[<>:"/\\|?*\u0000-\u001f]/.test(name)) throw new Error('Drive names must be 1–64 characters and cannot contain Windows path characters.');
+    if (params.displayName.trim().length < 2) throw new Error('Give yourself a name.');
+    await this.assertLocalStorageRoot(params.storageRoot);
+    await this.ensureStorageCapacity(params.storageRoot, params.contributionBytes);
+    const groupId = randomBytes(16).toString('hex');
+    const storageKey = createHash('sha256').update(groupId).digest('hex');
+    const root = path.join(this.helixDir, 'drives', storageKey);
+    const profileStore = new ProfileStore(path.join(root, 'profile.json'));
+    const vault = new DesktopVault(path.join(root, 'secrets.bin'));
+    const previous = this.helixNode;
+    await this.unmountExplorerDrive().catch(() => undefined);
+    await previous?.stop();
+    const node = new HelixNode({ dataDir: this.dataDir, profileStore, vault, appVersion: this.appVersion, deviceName: deviceLabel(), reserveContribution: true });
+    this.wireNode(node);
+    await node.start();
+    try {
+      await node.createGroup({ groupId, groupName: name, displayName: params.displayName.trim(), storageRoot: params.storageRoot, contributionBytes: Math.max(0, Math.round(params.contributionBytes)), rendezvous: params.rendezvous?.trim() || undefined });
+    } catch (error) {
+      await node.stop();
+      this.helixNode = undefined;
+      throw error;
+    }
+    this.helixNode = node;
+    this.profileStores.set(node, profileStore);
+    this.vaults.set(node, vault);
+    this.activeNodeKey = groupId;
+    this.catalog.drives.push({ groupId, name, storageKey });
+    this.catalog.activeGroupId = groupId;
+    await this.catalogStore!.save(this.catalog);
+    if (node.profile.ui.mountOnStart) await this.mountExplorerDrive().catch((err) => this.target.send('ev', { type: 'notice', data: { level: 'warn', message: `Drive created; Explorer mount unavailable: ${friendlyError(err)}` } }));
+    this.target.send('ev', { type: 'state' });
+  }
+
+  async joinDrive(params: JoinParams): Promise<{ status: 'pending' | 'joined'; message: string }> {
+    const token = decodeInvite(params.invite.trim());
+    if (params.displayName.trim().length < 2) throw new Error('Give yourself a name.');
+    await this.assertLocalStorageRoot(params.storageRoot);
+    await this.ensureStorageCapacity(params.storageRoot, params.contributionBytes);
+    const storageKey = createHash('sha256').update(token.groupId).digest('hex');
+    if (this.catalog.drives.some((drive) => drive.groupId === token.groupId)) throw new Error('This drive is already in your Drives list. Select it there.');
+    const root = path.join(this.helixDir, 'drives', storageKey);
+    await fs.mkdir(root, { recursive: true });
+    const profileStore = new ProfileStore(path.join(root, 'profile.json'));
+    const vault = new DesktopVault(path.join(root, 'secrets.bin'));
+    const previous = this.helixNode;
+    await this.unmountExplorerDrive().catch(() => undefined);
+    await previous?.stop();
+    const node = new HelixNode({ dataDir: this.dataDir, profileStore, vault, appVersion: this.appVersion, deviceName: deviceLabel(), reserveContribution: true });
+    this.wireNode(node);
+    await node.start();
+    try {
+      const result = await node.joinWithInvite({ invite: params.invite.trim(), displayName: params.displayName.trim(), storageRoot: params.storageRoot, contributionBytes: Math.max(0, Math.round(params.contributionBytes)) });
+      this.helixNode = node;
+      this.profileStores.set(node, profileStore);
+      this.vaults.set(node, vault);
+      this.catalog.drives.push({ groupId: token.groupId, name: token.groupName, storageKey });
+      this.catalog.activeGroupId = token.groupId;
+      await this.catalogStore!.save(this.catalog);
+      if (result.status === 'joined' && node.profile.ui.mountOnStart) await this.mountExplorerDrive().catch(() => undefined);
+      this.target.send('ev', { type: 'state' });
+      return result;
+    } catch (error) { await node.stop(); this.helixNode = undefined; throw error; }
   }
 
   private wireNode(node: HelixNode): void {
@@ -220,6 +367,11 @@ export class HelixRuntime {
     node.on('transfer', (progress: TransferProgress) =>
       send({ type: 'transfer', data: { ...progress, basis: 'core' } }),
     );
+  }
+
+  private async saveNodeProfile(node: HelixNode): Promise<void> {
+    const store = this.profileStores.get(node) ?? this.profileStore;
+    await store!.save(node.profile);
   }
 
   // --- app info / native pickers -----------------------------------------
@@ -278,21 +430,8 @@ export class HelixRuntime {
 
   async createGroup(params: CreateGroupParams): Promise<void> {
     const rendezvous = params.rendezvous?.trim() || undefined;
-    if (rendezvous && !isValidRendezvousAddress(rendezvous)) {
-      throw new Error('Use a TCP host:port or a secure relay URL such as wss://example.onrender.com/relay.');
-    }
-    if (params.groupName.trim().length < 2) throw new Error('Give the group a name.');
-    if (params.displayName.trim().length < 2) throw new Error('Give yourself a name.');
-    await this.assertLocalStorageRoot(params.storageRoot);
-    await this.ensureStorageCapacity(params.storageRoot, params.contributionBytes);
-    const node = await this.node();
-    await node.createGroup({
-      groupName: params.groupName.trim(),
-      displayName: params.displayName.trim(),
-      storageRoot: params.storageRoot,
-      contributionBytes: Math.max(0, Math.round(params.contributionBytes)),
-      rendezvous,
-    });
+    if (rendezvous && !isValidRendezvousAddress(rendezvous)) throw new Error('Use a TCP host:port or a secure relay URL such as wss://example.onrender.com/relay.');
+    await this.createDrive(params);
   }
 
   async previewInvite(code: string): Promise<InvitePreview> {
@@ -301,15 +440,7 @@ export class HelixRuntime {
   }
 
   async joinGroup(params: JoinParams): Promise<{ status: 'pending' | 'joined'; message: string }> {
-    await this.assertLocalStorageRoot(params.storageRoot);
-    await this.ensureStorageCapacity(params.storageRoot, params.contributionBytes);
-    const node = await this.node();
-    return node.joinWithInvite({
-      invite: params.invite.trim(),
-      displayName: params.displayName.trim(),
-      storageRoot: params.storageRoot,
-      contributionBytes: Math.max(0, Math.round(params.contributionBytes)),
-    });
+    return this.joinDrive(params);
   }
 
   async leaveGroup(deleteLocalData: boolean): Promise<void> {
@@ -786,7 +917,7 @@ export class HelixRuntime {
     if (patch.notifications) {
       profile.ui.notifications = { ...profile.ui.notifications, ...patch.notifications };
     }
-    await this.profileStore!.save(profile);
+    await this.saveNodeProfile(node);
     if (patch.driveLetter !== undefined || patch.mountOnStart !== undefined) {
       try {
         if (oldLetter !== profile.ui.driveLetter && this.mountedDriveLetter) {
@@ -837,7 +968,7 @@ export class HelixRuntime {
       }
       group.rendezvous = value.length > 0 ? value : undefined;
     }
-    await this.profileStore!.save(node.profile);
+    await this.saveNodeProfile(node);
     // Discovery and rendezvous clients are constructed inside openGroup(), so
     // these changes apply on the next launch. Say so rather than letting the
     // toggle look like it took effect instantly.
@@ -955,6 +1086,7 @@ export class HelixRuntime {
   }
 
   private async ensureStorageCapacity(storageRoot: string, contributionBytes: number): Promise<void> {
+    if (contributionBytes <= 0) return;
     const needed = Math.max(0, Math.round(contributionBytes)) + 64 * 1024 ** 2;
     if (!needed) return;
     try {

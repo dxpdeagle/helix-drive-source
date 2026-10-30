@@ -103,18 +103,22 @@ export class ProfileStore {
   constructor(private readonly file: string) {}
 
   async load(deviceName: string): Promise<LocalProfile> {
+    let raw: string;
     try {
-      const raw = await fs.readFile(this.file, 'utf8');
-      const parsed = JSON.parse(raw) as LocalProfile;
-      const base = defaultProfile(deviceName);
-      return {
-        ...base,
-        ...parsed,
-        ui: { ...base.ui, ...parsed.ui, notifications: { ...base.ui.notifications, ...parsed.ui?.notifications } },
-      };
-    } catch {
-      return defaultProfile(deviceName);
+      raw = await fs.readFile(this.file, 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return defaultProfile(deviceName);
+      throw error;
     }
+    let parsed: LocalProfile;
+    try { parsed = JSON.parse(raw) as LocalProfile; }
+    catch { throw new Error(`The Helix profile at ${this.file} is invalid JSON. It was preserved; no new profile was written.`); }
+    if (!parsed || parsed.version !== 1 || typeof parsed.deviceName !== 'string' || !parsed.ui ||
+        (parsed.group !== undefined && (!parsed.group || typeof parsed.group.groupId !== 'string'))) {
+      throw new Error(`The Helix profile at ${this.file} has an unsupported or invalid shape. It was preserved.`);
+    }
+    const base = defaultProfile(deviceName);
+    return { ...base, ...parsed, ui: { ...base.ui, ...parsed.ui, notifications: { ...base.ui.notifications, ...parsed.ui.notifications } } };
   }
 
   async save(profile: LocalProfile): Promise<void> {
@@ -122,6 +126,67 @@ export class ProfileStore {
     const temp = `${this.file}.tmp`;
     await fs.writeFile(temp, JSON.stringify(profile, null, 2), 'utf8');
     await fs.rename(temp, this.file);
+  }
+}
+
+/** Local registry of independent group drives on this PC. Group data stays in
+ * its existing per-group profile, vault and storage folder. */
+export interface LocalDriveRecord {
+  groupId: string;
+  name: string;
+  /** "legacy" points at the original v0.1.4 profile without moving its data. */
+  storageKey: string;
+}
+
+export interface LocalDriveCatalog {
+  version: 1;
+  activeGroupId?: string;
+  drives: LocalDriveRecord[];
+}
+
+export class DriveCatalogStore {
+  constructor(private readonly file: string) {}
+
+  async load(): Promise<LocalDriveCatalog> {
+    let raw: string;
+    try {
+      raw = await fs.readFile(this.file, 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return { version: 1, drives: [] };
+      }
+      throw error;
+    }
+
+    const parsed = JSON.parse(raw) as Partial<LocalDriveCatalog>;
+    if (parsed.version !== 1 || !Array.isArray(parsed.drives)) {
+      throw new Error('The local Helix drives catalog is invalid. It was preserved; no drive data was changed.');
+    }
+    const seen = new Set<string>();
+    const drives = parsed.drives.map((record) => {
+      if (!record || typeof record.groupId !== 'string' || !record.groupId ||
+          typeof record.name !== 'string' || record.name.length < 1 || record.name.length > 64 ||
+          typeof record.storageKey !== 'string' ||
+          !(record.storageKey === 'legacy' || /^[a-f0-9]{64}$/.test(record.storageKey)) ||
+          seen.has(record.groupId)) {
+        throw new Error('The local Helix drives catalog contains an invalid or duplicate drive entry. It was preserved.');
+      }
+      seen.add(record.groupId);
+      return { groupId: record.groupId, name: record.name, storageKey: record.storageKey };
+    });
+    const activeGroupId =
+      typeof parsed.activeGroupId === 'string' && seen.has(parsed.activeGroupId)
+        ? parsed.activeGroupId
+        : undefined;
+    return { version: 1, activeGroupId, drives };
+  }
+
+  async save(catalog: LocalDriveCatalog): Promise<void> {
+    await fs.mkdir(path.dirname(this.file), { recursive: true });
+    const temp = `${this.file}.${process.pid}.${Date.now()}.tmp`;
+    await fs.writeFile(temp, JSON.stringify(catalog, null, 2), 'utf8');
+    try { await fs.rename(temp, this.file); }
+    catch (error) { await fs.rm(temp, { force: true }).catch(() => undefined); throw error; }
   }
 }
 
@@ -147,12 +212,15 @@ export class FileVault implements SecretVault {
   constructor(private readonly file: string, private readonly passphrase = 'helix-local-fallback') {}
 
   async load(): Promise<Record<string, string>> {
+    let sealed: Buffer;
     try {
-      const sealed = await fs.readFile(this.file);
-      return JSON.parse(openWithPassphrase(this.passphrase, sealed).toString('utf8'));
-    } catch {
-      return {};
+      sealed = await fs.readFile(this.file);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
+      throw error;
     }
+    try { return JSON.parse(openWithPassphrase(this.passphrase, sealed).toString('utf8')) as Record<string, string>; }
+    catch { throw new Error(`The Helix key vault at ${this.file} cannot be decrypted or parsed. It was preserved; no replacement keys were generated.`); }
   }
 
   async save(secrets: Record<string, string>): Promise<void> {

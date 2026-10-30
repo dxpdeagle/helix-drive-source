@@ -15,7 +15,7 @@ import { materialize, ROOT_ID, resolvePath, liveChildren } from '../oplog/state'
 import { ChunkStore, QuotaExceededError } from '../storage/chunkstore';
 import { planFor, rendezvousWeight } from '../storage/placement';
 import { HelixNode } from '../node';
-import { ProfileStore, FileVault } from '../config';
+import { DriveCatalogStore, ProfileStore, FileVault, defaultProfile } from '../config';
 import { sha256hex } from '../ids';
 
 async function tempDir(label: string): Promise<string> {
@@ -23,6 +23,52 @@ async function tempDir(label: string): Promise<string> {
   await fs.mkdir(dir, { recursive: true });
   return dir;
 }
+
+test('drive catalog preserves independent entries and rejects corruption without overwriting it', async () => {
+  const dir = await tempDir('catalog');
+  const file = path.join(dir, 'drives.json');
+  const catalog = new DriveCatalogStore(file);
+  assert.deepEqual(await catalog.load(), { version: 1, drives: [] });
+  const value = { version: 1 as const, activeGroupId: 'a', drives: [
+    { groupId: 'a', name: 'A', storageKey: 'legacy' },
+    { groupId: 'b', name: 'B', storageKey: 'a'.repeat(64) },
+  ] };
+  await catalog.save(value);
+  assert.deepEqual(await catalog.load(), value);
+  await fs.writeFile(file, '{broken');
+  await assert.rejects(catalog.load());
+  assert.equal(await fs.readFile(file, 'utf8'), '{broken', 'invalid catalog remains recoverable');
+});
+
+test('invalid profile JSON is surfaced and never replaced by a blank profile', async () => {
+  const dir = await tempDir('profile-corrupt');
+  const file = path.join(dir, 'profile.json');
+  await fs.writeFile(file, '{broken');
+  await assert.rejects(new ProfileStore(file).load('device'));
+  assert.equal(await fs.readFile(file, 'utf8'), '{broken');
+  assert.equal(defaultProfile('device').version, 1);
+});
+
+test('two drive node contexts keep group identity, content keys, profiles and storage roots separate', async () => {
+  const dir = await tempDir('multi-drive-isolation');
+  const make = (name: string) => new HelixNode({
+    dataDir: path.join(dir, 'logs'), profileStore: new ProfileStore(path.join(dir, name, 'profile.json')),
+    vault: new FileVault(path.join(dir, name, 'secrets.bin')), appVersion: 'test', deviceName: name,
+  });
+  const a = make('alpha'); const b = make('beta');
+  try {
+    await a.start(); await b.start();
+    await a.createGroup({ groupName: 'Alpha', displayName: 'Alpha PC', storageRoot: path.join(dir, 'disk-a'), contributionBytes: 0, lanDiscovery: false });
+    await b.createGroup({ groupName: 'Beta', displayName: 'Beta PC', storageRoot: path.join(dir, 'disk-b'), contributionBytes: 0, lanDiscovery: false });
+    assert.notEqual(a.groupConfig?.groupId, b.groupConfig?.groupId);
+    assert.notEqual(a.groupConfig?.storageRoot, b.groupConfig?.storageRoot);
+    const aSecrets = await new FileVault(path.join(dir, 'alpha', 'secrets.bin')).load();
+    const bSecrets = await new FileVault(path.join(dir, 'beta', 'secrets.bin')).load();
+    assert.notEqual(aSecrets.contentKey, bSecrets.contentKey);
+    assert.equal((await new ProfileStore(path.join(dir, 'alpha', 'profile.json')).load('x')).group?.groupName, 'Alpha');
+    assert.equal((await new ProfileStore(path.join(dir, 'beta', 'profile.json')).load('x')).group?.groupName, 'Beta');
+  } finally { await a.stop(); await b.stop(); }
+});
 
 test('device ids are derived from the signing key', () => {
   const identity = generateDeviceIdentity();

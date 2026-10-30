@@ -51,6 +51,9 @@ export function registerIpc(
     hooks.trayRefresh();
     app.quit();
   });
+  ipcMain.handle('drives:list', () => ok(() => runtime.listDrives()));
+  ipcMain.handle('drives:select', (_e, groupId: string) => ok(() => runtime.selectDrive(groupId)));
+  ipcMain.handle('drives:rename', (_e, groupId: string, name: string) => ok(() => runtime.renameDrive(groupId, name)));
 
   // --- native pickers ----------------------------------------------------
   ipcMain.handle('dialog:pickStorageDir', () => ok(() => runtime.pickStorageDirectory()));

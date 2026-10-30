@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { GroupSnapshot, HelixEvent, LocalTransfer } from '../shared/types';
 import { api, expect } from './api';
 
-export type Route = 'dashboard' | 'files' | 'transfers' | 'conflicts' | 'trash' | 'invite' | 'settings';
+export type Route = 'drives' | 'dashboard' | 'files' | 'transfers' | 'conflicts' | 'trash' | 'invite' | 'settings';
 
 export interface Toast {
   id: number;
@@ -34,7 +34,7 @@ class HelixStore {
     fatalError: null,
     snapshot: null,
     transfers: new Map(),
-    route: 'dashboard',
+    route: 'drives',
     path: '/',
     toasts: [],
   };
@@ -65,12 +65,9 @@ class HelixStore {
 
   /** Re-derive phase from the latest snapshot facts. */
   private reconcile(snapshot: GroupSnapshot): void {
-    const ready = snapshot.configured && snapshot.self.role !== 'none';
-    let phase: HelixState['phase'];
-    if (snapshot.configured && snapshot.self.role === 'pending') phase = 'onboarding';
-    else if (snapshot.configured) phase = 'ready';
-    else phase = 'onboarding';
-    void ready;
+    // A pending invitation is one drive's state. Keep the Drives home
+    // available so it cannot lock the user out of their other drives.
+    const phase: HelixState['phase'] = snapshot.configured ? 'ready' : 'onboarding';
     this.set({ snapshot, phase, fatalError: null });
   }
 
@@ -173,7 +170,7 @@ class HelixStore {
         break;
       case 'navigate': {
         const route = event.route as Route;
-        if (['dashboard', 'files', 'transfers', 'conflicts', 'trash', 'invite', 'settings'].includes(route)) {
+        if (['drives', 'dashboard', 'files', 'transfers', 'conflicts', 'trash', 'invite', 'settings'].includes(route)) {
           this.navigate(route);
         }
         break;

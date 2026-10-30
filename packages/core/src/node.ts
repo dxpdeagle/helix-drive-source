@@ -158,14 +158,17 @@ export class HelixNode extends EventEmitter implements DriveBackend {
   // --- group creation and joining ---------------------------------------
 
   async createGroup(params: {
+    groupId?: string;
     groupName: string;
     displayName: string;
     storageRoot: string;
     contributionBytes: number;
     rendezvous?: string;
+    discoveryPort?: number;
+    lanDiscovery?: boolean;
   }): Promise<void> {
     if (this.profile.group) throw new Error('This PC is already part of a group.');
-    const groupId = randomBytes(16).toString('hex');
+    const groupId = params.groupId ?? randomBytes(16).toString('hex');
     this.groupContentKey = generateContentKey();
     await this.saveSecrets({ contentKey: this.groupContentKey });
 
@@ -178,8 +181,8 @@ export class HelixNode extends EventEmitter implements DriveBackend {
       cacheBytes: 2 * 1024 * 1024 * 1024,
       contributionPaused: false,
       tcpPort: 0,
-      discoveryPort: 47631,
-      lanDiscovery: true,
+      discoveryPort: params.discoveryPort ?? 47631,
+      lanDiscovery: params.lanDiscovery ?? true,
       rendezvous: params.rendezvous,
       knownPeers: [],
       joinPending: false,
@@ -207,6 +210,7 @@ export class HelixNode extends EventEmitter implements DriveBackend {
     displayName: string;
     storageRoot: string;
     contributionBytes: number;
+    discoveryPort?: number;
   }): Promise<{ status: 'pending' | 'joined'; message: string }> {
     if (this.profile.group) throw new Error('This PC is already part of a group.');
     const token = decodeInvite(params.invite);
@@ -226,7 +230,7 @@ export class HelixNode extends EventEmitter implements DriveBackend {
       cacheBytes: 2 * 1024 * 1024 * 1024,
       contributionPaused: false,
       tcpPort: 0,
-      discoveryPort: 47631,
+      discoveryPort: params.discoveryPort ?? 47631,
       lanDiscovery: true,
       rendezvous: token.rendezvous,
       knownPeers: token.bootstrap,
