@@ -285,6 +285,31 @@ export class HelixRuntime {
     await this.catalogStore!.save(this.catalog);
   }
 
+  /** Leave a group drive and remove it from this PC's local Drives list.
+   * Group data and other members remain; local encrypted chunks are retained. */
+  async removeDrive(groupId: string): Promise<void> {
+    await this.init();
+    if (!this.catalog.drives.some((drive) => drive.groupId === groupId)) {
+      throw new Error('That drive is not in this Helix catalog.');
+    }
+    if (this.catalog.activeGroupId !== groupId) await this.selectDrive(groupId);
+
+    const node = await this.node();
+    await this.unmountExplorerDrive();
+    await node.leaveGroup({ deleteLocalData: false });
+    await node.stop();
+    this.helixNode = undefined;
+    this.starting = null;
+
+    this.catalog.drives = this.catalog.drives.filter((drive) => drive.groupId !== groupId);
+    this.catalog.activeGroupId = this.catalog.drives[0]?.groupId;
+    await this.catalogStore!.save(this.catalog);
+    this.activeNodeKey = EMPTY_NODE_KEY;
+
+    if (this.catalog.activeGroupId) await this.selectDrive(this.catalog.activeGroupId);
+    else this.target.send('ev', { type: 'state' });
+  }
+
   async createDrive(params: CreateGroupParams): Promise<void> {
     const name = normalizeDriveName(params.groupName);
     if (params.displayName.trim().length < 2) throw new Error('Give yourself a name.');
@@ -636,6 +661,16 @@ export class HelixRuntime {
   async mkdir(parent: string, name: string): Promise<FileEntry> {
     const node = await this.node();
     return HelixRuntime.entryView(await node.vfs.mkdir(joinVirtual(parent, name)));
+  }
+
+  async createFile(parent: string, name: string, content: string): Promise<FileEntry> {
+    if (typeof content !== 'string' || Buffer.byteLength(content, 'utf8') > 64 * 1024) {
+      throw new Error('New file content must be plain text under 64 KB.');
+    }
+    const node = await this.node();
+    const filePath = joinVirtual(parent, name);
+    if (node.vfs.exists(filePath)) throw new Error(`"${name}" already exists in this folder.`);
+    return HelixRuntime.entryView(await node.vfs.writeFile(filePath, Buffer.from(content, 'utf8')));
   }
 
   async rename(entryPath: string, newName: string): Promise<FileEntry> {

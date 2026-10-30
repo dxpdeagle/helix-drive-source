@@ -55,6 +55,7 @@ export function registerIpc(
   ipcMain.handle('drives:list', () => ok(() => runtime.listDrives()));
   ipcMain.handle('drives:select', (_e, groupId: string) => ok(() => runtime.selectDrive(groupId)));
   ipcMain.handle('drives:rename', (_e, groupId: string, name: string) => ok(() => runtime.renameDrive(groupId, name)));
+  ipcMain.handle('drives:remove', (_e, groupId: string) => ok(() => runtime.removeDrive(groupId)));
 
   // --- native pickers ----------------------------------------------------
   ipcMain.handle('dialog:pickStorageDir', () => ok(() => runtime.pickStorageDirectory()));
@@ -95,6 +96,9 @@ export function registerIpc(
   ipcMain.handle('files:search', (_e, query: string) => ok(() => runtime.searchFiles(query)));
   ipcMain.handle('files:mkdir', (_e, parent: string, name: string) =>
     ok(() => runtime.mkdir(parent, name)),
+  );
+  ipcMain.handle('files:create', (_e, parent: string, name: string, content: string) =>
+    ok(() => runtime.createFile(parent, name, content)),
   );
   ipcMain.handle('files:rename', (_e, pathStr: string, newName: string) =>
     ok(() => runtime.rename(pathStr, newName)),

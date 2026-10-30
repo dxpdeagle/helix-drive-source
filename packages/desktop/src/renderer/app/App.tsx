@@ -18,7 +18,7 @@ import helixMark from '../assets/helix-mark.png';
 const NAV: Array<{ route: Route; label: string }> = [
   { route: 'drives', label: 'Drives' },
   { route: 'dashboard', label: 'Dashboard' },
-  { route: 'files', label: 'Files' },
+  { route: 'files', label: 'File Manager' },
   { route: 'transfers', label: 'Transfers' },
   { route: 'conflicts', label: 'Conflicts' },
   { route: 'trash', label: 'Trash' },
@@ -29,7 +29,7 @@ const NAV: Array<{ route: Route; label: string }> = [
 const TITLES: Record<Route, string> = {
   drives: 'Your drives',
   dashboard: 'Dashboard',
-  files: 'Shared drive',
+  files: 'File Manager',
   transfers: 'Transfers',
   conflicts: 'Conflicts',
   trash: 'Trash',

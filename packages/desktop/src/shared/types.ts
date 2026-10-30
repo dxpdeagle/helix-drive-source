@@ -231,6 +231,7 @@ export interface HelixBridge {
   listDrives: () => Promise<IpcResult<Array<{ groupId: string; name: string; active: boolean; role: string }>>>;
   selectDrive: (groupId: string) => Promise<IpcResult<null>>;
   renameDrive: (groupId: string, name: string) => Promise<IpcResult<null>>;
+  removeDrive: (groupId: string) => Promise<IpcResult<null>>;
 
   // dialogs
   pickStorageDir: () => Promise<IpcResult<string | null>>;
@@ -260,6 +261,7 @@ export interface HelixBridge {
   listFiles: (path: string) => Promise<IpcResult<FileEntry[]>>;
   searchFiles: (query: string) => Promise<IpcResult<FileEntry[]>>;
   mkdir: (parent: string, name: string) => Promise<IpcResult<FileEntry>>;
+  createFile: (parent: string, name: string, content: string) => Promise<IpcResult<FileEntry>>;
   rename: (path: string, newName: string) => Promise<IpcResult<FileEntry>>;
   move: (path: string, destDir: string) => Promise<IpcResult<FileEntry>>;
   copyEntry: (path: string, destDir: string, newName: string) => Promise<IpcResult<FileEntry>>;

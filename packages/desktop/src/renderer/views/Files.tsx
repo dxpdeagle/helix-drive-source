@@ -45,6 +45,19 @@ const AVAIL: Record<FileEntry['availability'], { label: string; tone?: 'good' | 
   unavailable: { label: 'Hosts offline', tone: 'warn' },
 };
 
+type FileViewMode = 'grid' | 'list';
+type FileSortMode = 'name' | 'modified' | 'size' | 'type';
+type FileGroupMode = 'none' | 'type' | 'availability';
+type FileClipboard = { entry: FileEntry; action: 'copy' | 'cut' };
+type FileContextTarget = { entry?: FileEntry; x: number; y: number };
+type NewFileTemplate = { title: string; extension: string; content: string };
+
+const NEW_FILE_TEMPLATES: NewFileTemplate[] = [
+  { title: 'Text document', extension: '.txt', content: '' },
+  { title: 'Python source file', extension: '.py', content: '# New Python source file\n' },
+  { title: 'Rich text document', extension: '.rtf', content: '{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Segoe UI;}}\\f0\\fs22 }' },
+];
+
 export function Files({ snapshot }: { snapshot: GroupSnapshot }): React.ReactElement {
   const path = useStore((s) => s.path);
   const [query, setQuery] = useState('');
@@ -52,12 +65,18 @@ export function Files({ snapshot }: { snapshot: GroupSnapshot }): React.ReactEle
   const [error, setError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [folderParent, setFolderParent] = useState<string | null>(null);
-  const [contextTarget, setContextTarget] = useState<{ entry: FileEntry; x: number; y: number } | null>(null);
+  const [contextTarget, setContextTarget] = useState<FileContextTarget | null>(null);
   const [moveTarget, setMoveTarget] = useState<FileEntry | null>(null);
   const [copyTarget, setCopyTarget] = useState<FileEntry | null>(null);
   const [renameTarget, setRenameTarget] = useState<FileEntry | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FileEntry | null>(null);
   const [historyTarget, setHistoryTarget] = useState<FileEntry | null>(null);
+  const [propertiesTarget, setPropertiesTarget] = useState<{ entry?: FileEntry; path: string; itemCount: number } | null>(null);
+  const [newFileTarget, setNewFileTarget] = useState<{ parent: string; template: NewFileTemplate } | null>(null);
+  const [fileClipboard, setFileClipboard] = useState<FileClipboard | null>(null);
+  const [viewMode, setViewMode] = useState<FileViewMode>('grid');
+  const [sortMode, setSortMode] = useState<FileSortMode>('name');
+  const [groupMode, setGroupMode] = useState<FileGroupMode>('none');
 
   const canWrite = snapshot.self.capabilities.includes('write');
   const canDelete = snapshot.self.capabilities.includes('delete');
@@ -101,140 +120,164 @@ export function Files({ snapshot }: { snapshot: GroupSnapshot }): React.ReactEle
 
   const shown = entries ?? [];
   const sorted = [...shown].sort((a, b) => {
+    if (sortMode === 'modified') return b.modifiedAt - a.modifiedAt;
+    if (sortMode === 'size') return b.size - a.size || a.name.localeCompare(b.name, undefined, { numeric: true });
+    if (sortMode === 'type') {
+      const typeOrder = a.kind.localeCompare(b.kind);
+      if (typeOrder) return typeOrder;
+      const extensionOrder = fileExtension(a.name).localeCompare(fileExtension(b.name));
+      if (extensionOrder) return extensionOrder;
+    }
     if (a.kind !== b.kind) return a.kind === 'dir' ? -1 : 1;
     return a.name.localeCompare(b.name, undefined, { numeric: true });
   });
+  const grouped = groupEntries(sorted, groupMode);
+
+  const showContextMenu = (event: React.MouseEvent, entry?: FileEntry) => {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    setContextTarget({ entry, x: event.clientX, y: event.clientY });
+  };
+
+  const pasteEntry = async (destination = path) => {
+    if (!fileClipboard) return;
+    const source = fileClipboard.entry;
+    if (fileClipboard.action === 'cut' && parentOf(source.path) === destination) return;
+    try {
+      if (fileClipboard.action === 'cut') {
+        await expect(api().move(source.path, destination));
+        setFileClipboard(null);
+        store.toast('success', `Moved "${source.name}" here.`);
+      } else {
+        const destinationEntries = expectSync(await api().listFiles(destination));
+        const name = copiedName(source.name, destinationEntries);
+        await expect(api().copyEntry(source.path, destination, name));
+        store.toast('success', `Copied "${source.name}" as "${name}".`);
+      }
+      reload();
+    } catch (err) {
+      store.toast('error', err instanceof Error ? err.message : String(err));
+    }
+  };
 
   return (
-    <div className="view">
-      <Notice tone="warn">Open downloads a temporary copy; edits to that copy do not sync back automatically. Use the mounted Explorer drive for direct saves when Windows enumeration works, or add the edited copy again here.</Notice>
+    <div className="view file-manager-page">
+      <Notice tone="warn">Opening a file downloads a temporary copy. Edits to that copy do not sync back automatically; import the edited file again or use the mounted Explorer drive when it works.</Notice>
       {snapshot.group ? <DriveStorage snapshot={snapshot} /> : null}
-      <div className="row wrap" style={{ marginBottom: 12 }}>
-        <Button small variant="primary" disabled={!canWrite} onClick={() => setFolderParent(path)}>
-          <IconFolderPlus size={14} /> New folder
-        </Button>
-        <AddFilesButton disabled={!canWrite} dir={path} onAdded={reload} />
-        <span style={{ flex: 1 }} />
-        <Button small variant="subtle" onClick={reload} aria-label="Refresh folder">
-          <IconRefresh size={14} />
-        </Button>
-        <span className="bar-chip">
-          <IconSearch size={14} />
-          <input
-            className="input search-input"
-            value={query}
-            placeholder="Search the whole drive"
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </span>
-      </div>
-
-      {searching ? (
-        <div className="row" style={{ marginBottom: 10 }}>
-          <span className="muted">
-            Results for "{query.trim()}" across every folder.{' '}
-            <button
-              style={{ padding: 0, background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', fontSize: 'inherit' }}
-              onClick={() => setQuery('')}
-            >
-              Back to {path === '/' ? 'the drive root' : 'the folder'}
+      <div className="file-manager-shell">
+        <aside className="file-manager-sidebar">
+          <button className={`file-nav-item${path === '/' && !searching ? ' active' : ''}`} onClick={() => { setQuery(''); store.setPath('/'); }}>
+            <IconDrive size={15} /><span>Shared drive</span>
+          </button>
+          <div className="file-nav-heading">Current folder</div>
+          <div className="file-nav-path" title={path}>{path === '/' ? 'Drive root' : path}</div>
+          <div className="file-nav-heading">Folders here</div>
+          {entries === null ? <span className="file-nav-empty">Loading folders…</span> : null}
+          {shown.filter((entry) => entry.kind === 'dir').map((entry) => (
+            <button key={entry.nodeId} className={`file-nav-item${path === entry.path ? ' active' : ''}`} onClick={() => { setQuery(''); store.setPath(entry.path); }} title={entry.name}>
+              <IconFolder size={15} /><span>{entry.name}</span>
             </button>
-          </span>
-        </div>
-      ) : (
-        <CrumbBar path={path} />
-      )}
+          ))}
+          {entries !== null && !shown.some((entry) => entry.kind === 'dir') ? <span className="file-nav-empty">No folders in this location</span> : null}
+        </aside>
 
-      {!canWrite ? (
-        <Notice tone="warn" >You have read-only access. Ask an admin to invite you as an editor to add or change files.</Notice>
-      ) : null}
+        <main className="file-manager-main">
+          <div className="file-manager-toolbar">
+            <div className="file-manager-location">
+              {searching ? (
+                <div>
+                  <strong>Search results</strong>
+                  <span className="muted"> for “{query.trim()}” across the drive · <button className="file-inline-link" onClick={() => setQuery('')}>Back to folder</button></span>
+                </div>
+              ) : <CrumbBar path={path} />}
+            </div>
+            <div className="file-manager-actions">
+              <Button small variant="primary" disabled={!canWrite} onClick={() => setFolderParent(path)}>
+                <IconFolderPlus size={14} /> New folder
+              </Button>
+              <AddFilesButton disabled={!canWrite} dir={path} onAdded={reload} />
+              <Button small variant="subtle" onClick={reload} aria-label="Refresh folder" title="Refresh">
+                <IconRefresh size={14} />
+              </Button>
+            </div>
+            <span className="bar-chip file-manager-search">
+              <IconSearch size={14} />
+              <input className="input search-input" value={query} placeholder="Search this drive" onChange={(e) => setQuery(e.target.value)} />
+            </span>
+          </div>
 
-      {error ? (
-        <div className="card" style={{ marginTop: 12 }}>
-          <Notice tone="bad">Could not read this folder: {error}</Notice>
-          <Button small style={{ marginTop: 10 }} onClick={reload}>
-            Try again
-          </Button>
-        </div>
-      ) : entries === null ? (
-        <div style={{ display: 'grid', placeItems: 'center', minHeight: 300 }}>
-          <Spinner />
-        </div>
-      ) : sorted.length === 0 ? (
-        <div className="card" style={{ marginTop: 12 }}>
-          {searching ? (
-            <EmptyState icon={<IconSearch size={24} />} title="No matches">
-              Nothing in the drive matches "{query.trim()}".
-            </EmptyState>
-          ) : path === '/' ? (
-            <EmptyState
-              icon={<IconFolder size={24} />}
-              title="The shared drive is empty"
-              action={
-                canWrite ? (
-                  <Button variant="primary" onClick={() => setFolderParent(path)}>
-                    <IconPlus size={14} /> Create the first folder
-                  </Button>
-                ) : undefined
-              }
-            >
-              {canWrite
-                ? 'Add folders and files, or wait for other members to fill it.'
-                : 'Nothing has been shared yet. Editors and admins can add files.'}
-            </EmptyState>
-          ) : (
-            <EmptyState icon={<IconFolder size={24} />} title="This folder is empty">
-              {canWrite ? 'Drag files in with "Add files" above.' : 'Nothing shared in here yet.'}
-            </EmptyState>
-          )}
-        </div>
-      ) : (
-        <section className="card" style={{ padding: '4px 8px 8px' }}>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th style={{ width: 90 }}>Size</th>
-                <th style={{ width: 150 }}>Modified</th>
-                <th style={{ width: 140 }}>Status</th>
-                <th style={{ width: 46 }} aria-label="actions" />
-              </tr>
-            </thead>
-            <tbody>
-              {sorted.map((entry) => (
-                <FileRow
-                  key={entry.nodeId}
-                  entry={entry}
-                  snapshot={snapshot}
-                  canDelete={canDelete}
-                  canWrite={canWrite}
-                  onOpen={entry.kind === 'file' ? () => void open(entry) : undefined}
-                  onEnter={entry.kind === 'dir' && !searching ? () => store.setPath(entry.path) : undefined}
-                  onMove={() => setMoveTarget(entry)}
-                  onCopy={() => setCopyTarget(entry)}
-                  onRename={() => setRenameTarget(entry)}
-                  onDelete={() => setDeleteTarget(entry)}
-                  onHistory={() => setHistoryTarget(entry)}
-                  onContextMenu={(event) => { event.preventDefault(); setContextTarget({ entry, x: event.clientX, y: event.clientY }); }}
-                />
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
+          {!canWrite ? <Notice tone="warn">You have read-only access. Ask an admin to invite you as an editor to add or change files.</Notice> : null}
+
+          <div className="file-list-surface" onContextMenu={(event) => showContextMenu(event)}>
+            {error ? (
+              <div className="card file-empty-panel">
+                <Notice tone="bad">Could not read this folder: {error}</Notice>
+                <Button small style={{ marginTop: 10 }} onClick={reload}>Try again</Button>
+              </div>
+            ) : entries === null ? (
+              <div className="card file-empty-panel"><Spinner /></div>
+            ) : sorted.length === 0 ? (
+              <div className="card file-empty-panel">
+                {searching ? <EmptyState icon={<IconSearch size={24} />} title="No matches">Nothing in the drive matches “{query.trim()}”.</EmptyState> : (
+                  <EmptyState icon={<IconFolder size={24} />} title={path === '/' ? 'The shared drive is empty' : 'This folder is empty'} action={canWrite ? <Button variant="primary" onClick={() => setFolderParent(path)}><IconPlus size={14} /> Create a folder</Button> : undefined}>
+                    {canWrite ? 'Add folders and files, or wait for other members to share them.' : 'Nothing has been shared here yet.'}
+                  </EmptyState>
+                )}
+              </div>
+            ) : (
+              <div className="file-groups">
+                {grouped.map((group) => (
+                  <section className="file-group" key={group.label || 'all'}>
+                    {group.label ? <h3 className="file-group-heading">{group.label}<span>{group.entries.length}</span></h3> : null}
+                    {viewMode === 'grid' ? (
+                      <div className="file-grid">
+                        {group.entries.map((entry) => <FileCard key={entry.nodeId} entry={entry} onOpen={() => { if (entry.kind === 'dir') { if (!searching) store.setPath(entry.path); } else void open(entry); }} onContextMenu={(event) => showContextMenu(event, entry)} />)}
+                      </div>
+                    ) : (
+                      <section className="card file-list-card">
+                        <table className="table">
+                          <thead><tr><th>Name</th><th className="file-size-column">Size</th><th className="file-date-column">Modified</th><th className="file-status-column">Status</th><th style={{ width: 46 }} aria-label="actions" /></tr></thead>
+                          <tbody>{group.entries.map((entry) => (
+                            <FileRow key={entry.nodeId} entry={entry} snapshot={snapshot} canDelete={canDelete} canWrite={canWrite}
+                              onOpen={entry.kind === 'file' ? () => void open(entry) : undefined}
+                              onEnter={entry.kind === 'dir' && !searching ? () => store.setPath(entry.path) : undefined}
+                              onMove={() => setMoveTarget(entry)} onCopy={() => setCopyTarget(entry)} onRename={() => setRenameTarget(entry)}
+                              onDelete={() => setDeleteTarget(entry)} onHistory={() => setHistoryTarget(entry)}
+                              onContextMenu={(event) => showContextMenu(event, entry)} />
+                          ))}</tbody>
+                        </table>
+                      </section>
+                    )}
+                  </section>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="file-manager-footer"><span>{sorted.length} item{sorted.length === 1 ? '' : 's'}</span><span>{viewMode === 'grid' ? 'Icons' : 'Details'} view · Right-click for actions</span></div>
+        </main>
+      </div>
 
       {contextTarget ? (
         <FileContextMenu
           entry={contextTarget.entry} x={contextTarget.x} y={contextTarget.y}
-          canWrite={canWrite} canDelete={canDelete}
+          canWrite={canWrite} canDelete={canDelete} hasClipboard={!!fileClipboard}
+          viewMode={viewMode} sortMode={sortMode} groupMode={groupMode}
           onClose={() => setContextTarget(null)}
-          onOpen={() => { const entry = contextTarget.entry; if (entry.kind === 'dir') store.setPath(entry.path); else void open(entry); }}
-          onNewFolder={() => setFolderParent(contextTarget.entry.path)}
-          onMove={() => setMoveTarget(contextTarget.entry)}
-          onCopy={() => setCopyTarget(contextTarget.entry)}
-          onRename={() => setRenameTarget(contextTarget.entry)}
-          onDelete={() => setDeleteTarget(contextTarget.entry)}
-          onHistory={() => setHistoryTarget(contextTarget.entry)}
+          onOpen={contextTarget.entry ? () => { const entry = contextTarget.entry!; if (entry.kind === 'dir') { setQuery(''); store.setPath(entry.path); } else void open(entry); } : undefined}
+          onNewFolder={() => setFolderParent(contextTarget.entry?.kind === 'dir' ? contextTarget.entry.path : path)}
+          onNewFile={(template) => setNewFileTarget({ parent: contextTarget.entry?.kind === 'dir' ? contextTarget.entry.path : path, template })}
+          onAddFiles={() => { const destination = contextTarget.entry?.kind === 'dir' ? contextTarget.entry.path : path; setContextTarget(null); void pickAndAddFiles(destination, canWrite, reload); }}
+          onMove={contextTarget.entry ? () => setMoveTarget(contextTarget.entry!) : undefined}
+          onCopy={contextTarget.entry ? () => setCopyTarget(contextTarget.entry!) : undefined}
+          onRename={contextTarget.entry ? () => setRenameTarget(contextTarget.entry!) : undefined}
+          onDelete={contextTarget.entry ? () => setDeleteTarget(contextTarget.entry!) : undefined}
+          onHistory={contextTarget.entry ? () => setHistoryTarget(contextTarget.entry!) : undefined}
+          onCopyToClipboard={contextTarget.entry ? () => { setFileClipboard({ entry: contextTarget.entry!, action: 'copy' }); store.toast('info', `"${contextTarget.entry!.name}" copied. Right-click a folder and choose Paste.`); } : undefined}
+          onCut={contextTarget.entry ? () => { setFileClipboard({ entry: contextTarget.entry!, action: 'cut' }); store.toast('info', `"${contextTarget.entry!.name}" ready to move. Right-click a folder and choose Paste.`); } : undefined}
+          onPaste={() => { const destination = contextTarget.entry?.kind === 'dir' ? contextTarget.entry.path : path; setContextTarget(null); void pasteEntry(destination); }}
+          onRefresh={() => { setContextTarget(null); reload(); }}
+          onView={setViewMode} onSort={setSortMode} onGroup={setGroupMode}
+          onProperties={() => setPropertiesTarget({ entry: contextTarget.entry, path: contextTarget.entry?.path ?? path, itemCount: contextTarget.entry?.childCount ?? sorted.length })}
         />
       ) : null}
       {folderParent !== null ? (
@@ -248,6 +291,16 @@ export function Files({ snapshot }: { snapshot: GroupSnapshot }): React.ReactEle
           }}
         />
       ) : null}
+      {newFileTarget ? (
+        <NewFileModal
+          parentPath={newFileTarget.parent}
+          template={newFileTarget.template}
+          canWrite={canWrite}
+          onClose={() => setNewFileTarget(null)}
+          onCreated={() => { setNewFileTarget(null); reload(); }}
+        />
+      ) : null}
+      {propertiesTarget ? <FilePropertiesModal {...propertiesTarget} onClose={() => setPropertiesTarget(null)} /> : null}
       {renameTarget ? (
         <RenameModal
           entry={renameTarget}
@@ -363,14 +416,50 @@ function parentOf(p: string): string {
   return idx <= 0 ? '/' : p.slice(0, idx);
 }
 
+function fileExtension(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot <= 0 ? '' : name.slice(dot).toLowerCase();
+}
+
+function groupEntries(entries: FileEntry[], mode: FileGroupMode): Array<{ label: string; entries: FileEntry[] }> {
+  if (mode === 'none') return [{ label: '', entries }];
+  const buckets = new Map<string, FileEntry[]>();
+  for (const entry of entries) {
+    const label = mode === 'type'
+      ? entry.kind === 'dir' ? 'Folders' : fileExtension(entry.name) || 'Files without an extension'
+      : AVAIL[entry.availability].label;
+    const bucket = buckets.get(label) ?? [];
+    bucket.push(entry);
+    buckets.set(label, bucket);
+  }
+  return [...buckets].sort(([a], [b]) => a === 'Folders' ? -1 : b === 'Folders' ? 1 : a.localeCompare(b)).map(([label, items]) => ({ label, entries: items }));
+}
+
+function copiedName(name: string, entries: FileEntry[]): string {
+  const names = new Set(entries.map((entry) => entry.name.toLocaleLowerCase()));
+  const dot = name.lastIndexOf('.');
+  const base = dot > 0 ? name.slice(0, dot) : name;
+  const extension = dot > 0 ? name.slice(dot) : '';
+  let next = `${base} (copy)${extension}`;
+  let count = 2;
+  while (names.has(next.toLocaleLowerCase())) next = `${base} (copy ${count++})${extension}`;
+  return next;
+}
+
 /* --- rows ------------------------------------------------------------------ */
 
 function FileContextMenu({
-  entry, x, y, canWrite, canDelete, onClose, onOpen, onNewFolder, onMove, onCopy, onRename, onDelete, onHistory,
+  entry, x, y, canWrite, canDelete, hasClipboard, viewMode, sortMode, groupMode, onClose, onOpen,
+  onNewFolder, onNewFile, onAddFiles, onMove, onCopy, onRename, onDelete, onHistory,
+  onCopyToClipboard, onCut, onPaste, onRefresh, onView, onSort, onGroup, onProperties,
 }: {
-  entry: FileEntry; x: number; y: number; canWrite: boolean; canDelete: boolean; onClose: () => void;
-  onOpen: () => void; onNewFolder: () => void; onMove: () => void; onCopy: () => void;
-  onRename: () => void; onDelete: () => void; onHistory: () => void;
+  entry?: FileEntry; x: number; y: number; canWrite: boolean; canDelete: boolean; hasClipboard: boolean;
+  viewMode: FileViewMode; sortMode: FileSortMode; groupMode: FileGroupMode; onClose: () => void;
+  onOpen?: () => void; onNewFolder: () => void; onNewFile: (template: NewFileTemplate) => void; onAddFiles: () => void;
+  onMove?: () => void; onCopy?: () => void; onRename?: () => void; onDelete?: () => void; onHistory?: () => void;
+  onCopyToClipboard?: () => void; onCut?: () => void; onPaste: () => void; onRefresh: () => void;
+  onView: (mode: FileViewMode) => void; onSort: (mode: FileSortMode) => void; onGroup: (mode: FileGroupMode) => void;
+  onProperties: () => void;
 }): React.ReactElement {
   const ref = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -380,20 +469,62 @@ function FileContextMenu({
     window.addEventListener('keydown', keys);
     return () => { window.removeEventListener('mousedown', outside); window.removeEventListener('keydown', keys); };
   }, [onClose]);
-  const run = (action: () => void) => { onClose(); action(); };
+  const run = (action?: () => void) => { onClose(); action?.(); };
+  const parentLabel = entry?.kind === 'dir' ? `New item in ${entry.name}` : 'New item here';
   return createPortal(
-    <div ref={ref} className="file-context-menu" role="menu" style={{ top: Math.max(8, Math.min(y, window.innerHeight - 300)), left: Math.max(8, Math.min(x, window.innerWidth - 230)) }}>
-      <button role="menuitem" onClick={() => run(onOpen)}>{entry.kind === 'dir' ? 'Open folder' : 'Open'}</button>
-      {entry.kind === 'dir' ? <button role="menuitem" disabled={!canWrite} onClick={() => run(onNewFolder)}>New folder</button> : null}
+    <div ref={ref} className={`file-context-menu${x > window.innerWidth - 500 ? ' opens-left' : ''}`} role="menu" style={{ top: Math.max(8, Math.min(y, window.innerHeight - 390)), left: Math.max(8, Math.min(x, window.innerWidth - 238)) }}>
+      {entry ? <button role="menuitem" onClick={() => run(onOpen)}>{entry.kind === 'dir' ? 'Open folder' : 'Open'}</button> : null}
+      <MenuSubmenu label="View">
+        <button role="menuitemradio" aria-checked={viewMode === 'grid'} onClick={() => run(() => onView('grid'))}>Icons{viewMode === 'grid' ? '  ✓' : ''}</button>
+        <button role="menuitemradio" aria-checked={viewMode === 'list'} onClick={() => run(() => onView('list'))}>Details{viewMode === 'list' ? '  ✓' : ''}</button>
+      </MenuSubmenu>
+      <MenuSubmenu label="Sort by">
+        {([['name', 'Name'], ['modified', 'Date modified'], ['size', 'Size'], ['type', 'Type']] as const).map(([value, label]) => <button key={value} role="menuitemradio" aria-checked={sortMode === value} onClick={() => run(() => onSort(value))}>{label}{sortMode === value ? '  ✓' : ''}</button>)}
+      </MenuSubmenu>
+      <MenuSubmenu label="Group by">
+        {([['none', 'None'], ['type', 'Type'], ['availability', 'Availability']] as const).map(([value, label]) => <button key={value} role="menuitemradio" aria-checked={groupMode === value} onClick={() => run(() => onGroup(value))}>{label}{groupMode === value ? '  ✓' : ''}</button>)}
+      </MenuSubmenu>
+      <button role="menuitem" onClick={() => run(onRefresh)}>Refresh</button>
       <hr />
-      {entry.kind === 'file' ? <button role="menuitem" onClick={() => run(onHistory)}>Version history…</button> : null}
-      <button role="menuitem" disabled={!canWrite || entry.hasConflict} onClick={() => run(onMove)}>Move to…</button>
-      <button role="menuitem" disabled={!canWrite || entry.hasConflict} onClick={() => run(onCopy)}>Copy to…</button>
-      <button role="menuitem" disabled={!canWrite || entry.hasConflict} onClick={() => run(onRename)}>Rename…</button>
-      <hr />
-      <button className="danger" role="menuitem" disabled={!canDelete || entry.hasConflict} onClick={() => run(onDelete)}>Move to trash</button>
+      <MenuSubmenu label="New" disabled={!canWrite} hint={parentLabel}>
+        <button role="menuitem" disabled={!canWrite} onClick={() => run(onNewFolder)}>Folder</button>
+        {NEW_FILE_TEMPLATES.map((template) => <button key={template.extension} role="menuitem" disabled={!canWrite} onClick={() => run(() => onNewFile(template))}>{template.title}</button>)}
+        <hr />
+        <button role="menuitem" disabled={!canWrite} onClick={() => run(onAddFiles)}>Add files from this PC…</button>
+        <div className="file-menu-note">Office/WPS templates are not generated yet. Add an existing document with Add files.</div>
+      </MenuSubmenu>
+      <button role="menuitem" disabled title="HELIX shared folders do not have Explorer-only appearance settings">Customize this folder…</button>
+      {entry ? <>
+        <hr />
+        <button role="menuitem" disabled={!canWrite || entry.hasConflict} onClick={() => run(onCut)}>Cut</button>
+        <button role="menuitem" disabled={!canWrite || entry.hasConflict} onClick={() => run(onCopyToClipboard)}>Copy</button>
+      </> : null}
+      <button role="menuitem" disabled={!canWrite || !hasClipboard} onClick={() => run(onPaste)}>Paste</button>
+      <button role="menuitem" disabled title="Shortcuts are not supported in the shared drive VFS">Paste shortcut</button>
+      {entry ? <>
+        <hr />
+        {entry.kind === 'file' ? <button role="menuitem" onClick={() => run(onHistory)}>Version history…</button> : null}
+        <button role="menuitem" disabled={!canWrite || entry.hasConflict} onClick={() => run(onMove)}>Move to…</button>
+        <button role="menuitem" disabled={!canWrite || entry.hasConflict} onClick={() => run(onCopy)}>Copy to…</button>
+        <button role="menuitem" disabled={!canWrite || entry.hasConflict} onClick={() => run(onRename)}>Rename…</button>
+        <hr />
+        <button role="menuitem" onClick={() => run(onProperties)}>Properties</button>
+        <button className="danger" role="menuitem" disabled={!canDelete || entry.hasConflict} onClick={() => run(onDelete)}>Delete · move to trash</button>
+      </> : <button role="menuitem" onClick={() => run(onProperties)}>Properties</button>}
     </div>,
     document.body,
+  );
+}
+
+function MenuSubmenu({ label, children, disabled = false, hint }: { label: string; children: React.ReactNode; disabled?: boolean; hint?: string }): React.ReactElement {
+  return (
+    <div className="file-menu-submenu">
+      <button role="menuitem" aria-haspopup="true" disabled={disabled}><span>{label}</span><span className="file-menu-arrow">›</span></button>
+      <div className="file-menu-submenu-items" role="menu" aria-label={label}>
+        {hint ? <div className="file-menu-hint">{hint}</div> : null}
+        {children}
+      </div>
+    </div>
   );
 }
 function FileRow({
@@ -496,6 +627,20 @@ function FileRow({
   );
 }
 
+function FileCard({ entry, onOpen, onContextMenu }: { entry: FileEntry; onOpen: () => void; onContextMenu: (event: React.MouseEvent) => void }): React.ReactElement {
+  const extension = fileExtension(entry.name);
+  return (
+    <button className={`file-card${entry.kind === 'dir' ? ' is-folder' : ''}`} onDoubleClick={onOpen} onKeyDown={(event) => { if (event.key === 'Enter') onOpen(); }} onContextMenu={onContextMenu} title={`${entry.name} · ${entry.kind === 'dir' ? `${entry.childCount ?? 0} items` : bytesText(entry.size)}`}>
+      <span className={`file-card-icon ${entry.kind}`}>
+        {entry.kind === 'dir' ? <IconFolder size={34} /> : <IconFile size={30} />}
+      </span>
+      <span className="file-card-name">{entry.name}</span>
+      <span className="file-card-meta">{entry.kind === 'dir' ? `${entry.childCount ?? 0} items` : `${extension ? `${extension.slice(1).toUpperCase()} · ` : ''}${bytesText(entry.size)}`}</span>
+      <span className="file-card-status">{AVAIL[entry.availability].label}</span>
+    </button>
+  );
+}
+
 function searchingSub(entry: FileEntry, snapshot: GroupSnapshot): string {
   const base =
     entry.kind === 'dir'
@@ -539,6 +684,19 @@ function AddFilesButton({
   );
 }
 
+async function pickAndAddFiles(dir: string, canWrite: boolean, onAdded: () => void): Promise<void> {
+  if (!canWrite) return;
+  try {
+    const files = await expect(api().pickFiles());
+    if (files.length === 0) return;
+    await expect(api().addFiles(dir, files));
+    store.toast('info', `Adding ${files.length} file${files.length === 1 ? '' : 's'}… progress is on the Transfers page.`);
+    onAdded();
+  } catch (err) {
+    store.toast('error', err instanceof Error ? err.message : String(err));
+  }
+}
+
 /* --- modals ---------------------------------------------------------------- */
 
 const NAME_BAD = ['/', '\\'];
@@ -549,6 +707,54 @@ function validName(name: string): string | null {
   if (NAME_BAD.some((c) => trimmed.includes(c))) return 'A name cannot contain / or \\.';
   if (trimmed === '.' || trimmed === '..') return 'Enter a different name.';
   return null;
+}
+
+function NewFileModal({ parentPath, template, canWrite, onClose, onCreated }: {
+  parentPath: string; template: NewFileTemplate; canWrite: boolean; onClose: () => void; onCreated: () => void;
+}): React.ReactElement {
+  const [name, setName] = useState(`New ${template.title}${template.extension}`);
+  const [busy, setBusy] = useState(false);
+  const invalid = validName(name);
+  const create = async () => {
+    if (!canWrite || invalid || busy) return;
+    setBusy(true);
+    try {
+      const entry = await expect(api().createFile(parentPath, name.trim(), template.content));
+      store.toast('success', `Created "${entry.name}".`);
+      onCreated();
+    } catch (err) {
+      store.toast('error', err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title={`New ${template.title}`} sub={`Inside ${parentPath === '/' ? 'the shared drive' : parentPath}`} onClose={onClose}>
+      <Field label="File name" error={invalid ?? undefined}>
+        <input className="input" value={name} autoFocus onChange={(event) => setName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void create(); }} />
+      </Field>
+      <p className="settings-note">This creates a real shared-drive file using the supported {template.extension} format.</p>
+      <div className="actions"><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!canWrite || !!invalid} busy={busy} onClick={() => void create()}>Create file</Button></div>
+    </Modal>
+  );
+}
+
+function FilePropertiesModal({ entry, path, itemCount, onClose }: {
+  entry?: FileEntry; path: string; itemCount: number; onClose: () => void;
+}): React.ReactElement {
+  return (
+    <Modal title="Properties" sub={entry?.name ?? (path === '/' ? 'Shared drive root' : path)} onClose={onClose}>
+      <dl className="file-properties">
+        <dt>Type</dt><dd>{entry ? entry.kind === 'dir' ? 'Folder' : `${fileExtension(entry.name).slice(1).toUpperCase() || 'File'}` : 'Folder'}</dd>
+        <dt>Location</dt><dd>{entry ? parentOf(entry.path) : path}</dd>
+        <dt>Size</dt><dd>{entry?.kind === 'file' ? bytesText(entry.size) : '—'}</dd>
+        <dt>Items</dt><dd>{entry?.kind === 'dir' ? `${entry.childCount ?? 0}` : entry ? '—' : itemCount}</dd>
+        <dt>Modified</dt><dd>{entry ? dateText(entry.modifiedAt) : '—'}</dd>
+        <dt>Availability</dt><dd>{entry ? AVAIL[entry.availability].label : 'Shared drive'}</dd>
+        <dt>Created by</dt><dd>{entry?.createdByName ?? '—'}</dd>
+      </dl>
+      <div className="actions"><Button variant="primary" onClick={onClose}>Done</Button></div>
+    </Modal>
+  );
 }
 
 function NewFolderModal({
@@ -880,18 +1086,13 @@ function DriveStorage({ snapshot }: { snapshot: GroupSnapshot }): React.ReactEle
   const offered = snapshot.group?.contributionBytes ?? 0;
   const stored = snapshot.storage?.pinnedBytes ?? snapshot.members.find((m) => m.isSelf)?.storedBytes ?? 0;
   const volume = /^[A-Za-z]:/.exec(snapshot.group?.storageRoot ?? '')?.[0].toUpperCase() ?? '';
+  const used = snapshot.counts.bytes;
+  const logicalTotal = used + snapshot.capacity.usable;
+  const percent = logicalTotal > 0 ? Math.min(100, used / logicalTotal * 100) : 0;
   return (
-    <div
-      className="row wrap"
-      style={{ marginBottom: 10 }}
-      title="These numbers come from Helix. The bundled driver shows them in Explorer; the WebDAV fallback copies this PC's disk instead."
-    >
-      <IconDrive size={14} />
-      <span className="muted">
-        <strong>{bytesText(offered)}</strong> offered{volume ? ` from ${volume}` : ''} ·{' '}
-        <strong>{bytesText(stored)}</strong> stored here · <strong>{bytesText(snapshot.capacity.usable)}</strong> free for
-        the group
-      </span>
-    </div>
+    <section className="card file-drive-summary" title="These capacity figures come from the HELIX group, not the local disk.">
+      <div className="file-drive-summary-title"><IconDrive size={17} /><div><span className="eyebrow">HELIX SHARED DRIVE</span><strong>{snapshot.group?.groupName ?? 'Shared drive'}</strong></div></div>
+      <div className="file-drive-capacity"><div className="file-drive-capacity-label"><span>{bytesText(used)} used</span><span>{bytesText(logicalTotal)} logical capacity</span></div><div className="progress"><div style={{ width: `${percent}%` }} /></div><div className="file-drive-summary-meta">{bytesText(offered)} offered{volume ? ` from ${volume}` : ''} · {bytesText(stored)} stored on this PC · {bytesText(snapshot.capacity.usable)} free for the group</div></div>
+    </section>
   );
 }

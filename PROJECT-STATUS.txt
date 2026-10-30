@@ -533,11 +533,30 @@ unsigned at C:\Users\DEAGLE\Documents\Codex\helix-release-0.1.9-final.
 Settings visual interaction was not verified because Computer Use was stopped.
 Installer SHA-256: 9E46BE231EB71C7C69C00B462363AC33131648BA2378D042D9597A60C54C5ADF.
 Public v0.1.9 release verified; Actions run 41140847163 succeeded, and installer, blockmap, and latest.yml are uploaded.
+2026-10-31 - HELIX File Manager and right-click actions
+Renamed the Files navigation item and page title to File Manager. Added a
+folder navigator, group-capacity summary, icon/details views, sort and group
+controls, refresh, properties, and background/item context menus styled for
+HELIX. Context menus use the real VFS for folder creation, rename, copy, move,
+trash, restore history, open, and session-local cut/copy/paste. Added a real
+createFile IPC/API backed by VFS writeFile for text, Python, and valid RTF
+starter files. Office/WPS templates and shortcuts remain explicitly unavailable
+because the shared VFS has no office-template or shortcut model. Workspace
+typecheck, production build, and diff check passed. App window/UI interaction
+was not visually verified; packaged process did not appear separately from the
+ already-running installed HELIX instance. Settings now use a compact, single
+ sequence with no expandable plus/minus sections, fixing the unequal empty
+ columns. Drives now has name search and a right-click Delete from this PC action
+ that leaves the selected group, removes its local catalog entry, retains local
+ encrypted data, and leaves the group available to other members. File Manager
+ already has drive-wide search and file/folder deletion to Trash. v0.1.10 typecheck
+ and production build pass; the refreshed local installer is unsigned.
+Public v0.1.10 release is pending.
 Last updated: 2026-10-31 (Asia/Karachi)
 Repository: D:\HELIX FINAL
 GitHub: https://github.com/dxpdeagle/helix-drive
-Current branch: main. Latest application tag/commit: v0.1.9 / 9b440fb (status documentation follows).
-Current source package version: 0.1.9
+Current branch: main. Latest app tag v0.1.9; File Manager, Settings layout, and Drives search/removal update v0.1.10 is pending release.
+Current source package version: 0.1.10
 Latest verified public release/tag: v0.1.9
 https://github.com/dxpdeagle/helix-drive/releases/tag/v0.1.9
 
@@ -546,6 +565,7 @@ ACTIVE TASK TRACKER
 ================================================================================
 MULTI-DRIVE / DRIVES-FIRST / CUSTOM DRIVE NAMES: PROCESSING
 UI REFINEMENT / STORAGE TREE / HELIX PALETTE: PROCESSING
+FILE MANAGER / SETTINGS SEQUENCE / DRIVE SEARCH + LOCAL REMOVE V0.1.10: PROCESSING (typecheck/build pass; refreshed installer built; publication pending)
 SETTINGS COMPACT COLUMNS / OPTIONAL WS PEER STARTUP FIX V0.1.9: DONE (published 2026-10-31; run 41140847163 passed; public assets verified; live visual inspection pending)
 ALL-SCREEN HELIX THEME / USER LOGO LAYOUT / 0.1.7 RELEASE: DONE
 (completed 2026-10-31; source checks, Windows package/workflow, public assets verified)

@@ -20,8 +20,11 @@ export function Settings({ snapshot }: { snapshot: GroupSnapshot }): React.React
       <div className="settings-grid">
         <div className="settings-column">
           <ProfileCard snapshot={snapshot} />
+          <StorageCard snapshot={snapshot} />
+          <DriveCard snapshot={snapshot} />
           <AppearanceCard snapshot={snapshot} />
           <ConnectionCard snapshot={snapshot} />
+          {canManage ? <GroupCard snapshot={snapshot} /> : null}
           <section className="card settings-card">
             <h3 className="card-title">This app</h3>
             <div className="settings-row" style={{ borderBottom: 'none' }}>
@@ -40,11 +43,6 @@ export function Settings({ snapshot }: { snapshot: GroupSnapshot }): React.React
               </Button>
             </div>
           </section>
-        </div>
-        <div className="settings-column">
-          <StorageCard snapshot={snapshot} />
-          <DriveCard snapshot={snapshot} />
-          {canManage ? <GroupCard snapshot={snapshot} /> : null}
           <section className="card settings-card">
             <h3 className="card-title">Leaving the group</h3>
             {!canManage ? null : (
@@ -375,8 +373,8 @@ function AppearanceCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactE
         on={ui.launchAtLogin}
         onChange={(v) => void patchUi({ launchAtLogin: v })}
       />
-      <details className="settings-subsection">
-        <summary>Notifications <span className="aux">5 controls</span></summary>
+      <div className="settings-subsection">
+        <div className="settings-subsection-title">Notifications <span className="aux">5 controls</span></div>
         <div className="settings-subsection-content">
           <RowToggle name="File transfers" desc="Alerts when a transfer finishes or fails." on={ui.notifications.transfers} onChange={(v) => void patchNotify('transfers', v)} />
           <RowToggle name="Conflicts" desc="Alerts when edits conflict." on={ui.notifications.conflicts} onChange={(v) => void patchNotify('conflicts', v)} />
@@ -384,7 +382,7 @@ function AppearanceCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactE
           <RowToggle name="Storage almost full" desc="Alerts when shared storage is nearly full." on={ui.notifications.lowStorage} onChange={(v) => void patchNotify('lowStorage', v)} />
           <RowToggle name="Sync problems" desc="Alerts when background sync needs attention." on={ui.notifications.syncFailures} onChange={(v) => void patchNotify('syncFailures', v)} />
         </div>
-      </details>
+      </div>
     </section>
   );
 }
@@ -574,12 +572,11 @@ function ConnectionCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactE
   if (!group) return <></>;
 
   return (
-    <details className="card settings-card settings-disclosure">
-      <summary className="settings-disclosure-summary">
+    <section className="card settings-card">
+      <h3 className="card-title settings-card-title-row">
         <span>How this PC reaches members</span>
         <span className="aux">{changed ? 'Unsaved' : 'Network · restart to apply'}</span>
-      </summary>
-      <div className="settings-disclosure-content">
+      </h3>
       <p className="settings-note">LAN finds nearby PCs. A reachable relay can connect members across networks.</p>
       <div className="settings-row">
         <div>
@@ -619,8 +616,7 @@ function ConnectionCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactE
           Save network settings
         </Button>
       </div>
-      </div>
-    </details>
+    </section>
   );
 }
 
@@ -664,12 +660,11 @@ function GroupCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactElemen
   };
 
   return (
-    <details className="card settings-card settings-disclosure">
-      <summary className="settings-disclosure-summary">
+    <section className="card settings-card">
+      <h3 className="card-title settings-card-title-row">
         <span>Group-wide settings</span>
         <span className="aux">Admin</span>
-      </summary>
-      <div className="settings-disclosure-content">
+      </h3>
       <div className="row" style={{ alignItems: 'flex-end', gap: 14 }}>
         <Field label="Copies of every file" hint="More copies use more member storage.">
           <select className="input" style={{ width: 90 }} value={replication} onChange={(e) => setReplication(e.target.value)}>
@@ -707,8 +702,7 @@ function GroupCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactElemen
           ) : null,
         )}
       </ul>
-      </div>
-    </details>
+    </section>
   );
 }
 
