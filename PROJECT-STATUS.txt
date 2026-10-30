@@ -526,13 +526,10 @@ this later local invite-page change.
 Last updated: 2026-10-31 (Asia/Karachi)
 Repository: D:\HELIX FINAL
 GitHub: https://github.com/dxpdeagle/helix-drive
-Current branch: main. Invite source is prepared locally as v0.1.8; public release is pending GitHub authentication/network.
+Current branch: main. v0.1.8 app source tag/commit: v0.1.8 / 948a529 (status documentation follows).
 Current source package version: 0.1.8
-Latest verified public release/tag: v0.1.7
-https://github.com/dxpdeagle/helix-drive/releases/tag/v0.1.7
-The Invite page update is committed locally and packaged in the v0.1.8 installer.
-The latest verified public release remains v0.1.7; publishing v0.1.8 is blocked by
-an invalid GitHub token and denied outbound network.
+Latest verified public release/tag: v0.1.8
+https://github.com/dxpdeagle/helix-drive/releases/tag/v0.1.8
 
 ================================================================================
 ACTIVE TASK TRACKER
@@ -543,7 +540,7 @@ ALL-SCREEN HELIX THEME / USER LOGO LAYOUT / 0.1.7 RELEASE: DONE
 (completed 2026-10-31; source checks, Windows package/workflow, public assets verified)
 INVITE JOIN / APPROVAL / QR PAGE LAYOUT: DONE
 (completed 2026-10-31; typecheck/build/diff check passed; runtime visual review pending)
-INVITE PAGE V0.1.8 PACKAGE: LOCAL BUILD READY; PUBLIC UPDATE BLOCKED (GitHub token invalid and network denied)
+INVITE PAGE V0.1.8 PACKAGE / PUBLIC UPDATE: DONE (published 2026-10-31; Actions run 41139312829 passed; installer, blockmap, and latest.yml verified; runtime visual testing pending)
 User request: unlimited drive entries (no artificial software count cap),
 user-chosen drive names, optional invitations, shared finite storage budget,
 and a Drives-first app flow. Work started 2026-10-31.
