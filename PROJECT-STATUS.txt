@@ -545,7 +545,8 @@ https://github.com/dxpdeagle/helix-drive/releases/tag/v0.1.9
 ACTIVE TASK TRACKER
 ================================================================================
 MULTI-DRIVE / DRIVES-FIRST / CUSTOM DRIVE NAMES: PROCESSING
-UI REFINEMENT / STORAGE TREE / HELIX PALETTE: PROCESSING`r`nSETTINGS COMPACT COLUMNS / OPTIONAL WS PEER STARTUP FIX V0.1.9: DONE (published 2026-10-31; run 41140847163 passed; public assets verified; live visual inspection pending)
+UI REFINEMENT / STORAGE TREE / HELIX PALETTE: PROCESSING
+SETTINGS COMPACT COLUMNS / OPTIONAL WS PEER STARTUP FIX V0.1.9: DONE (published 2026-10-31; run 41140847163 passed; public assets verified; live visual inspection pending)
 ALL-SCREEN HELIX THEME / USER LOGO LAYOUT / 0.1.7 RELEASE: DONE
 (completed 2026-10-31; source checks, Windows package/workflow, public assets verified)
 INVITE JOIN / APPROVAL / QR PAGE LAYOUT: DONE
