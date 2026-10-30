@@ -16,14 +16,15 @@ export function Settings({ snapshot }: { snapshot: GroupSnapshot }): React.React
   const [leaveOpen, setLeaveOpen] = useState(false);
 
   return (
-    <div className="view">
+    <div className="view settings-page">
+      <div className="settings-grid">
       <ProfileCard snapshot={snapshot} />
       <StorageCard snapshot={snapshot} />
       <AppearanceCard snapshot={snapshot} />
       <DriveCard snapshot={snapshot} />
       <ConnectionCard snapshot={snapshot} />
       {canManage ? <GroupCard snapshot={snapshot} /> : null}
-      <section className="card">
+      <section className="card settings-card">
         <h3 className="card-title">This app</h3>
         <div className="settings-row" style={{ borderBottom: 'none' }}>
           <div>
@@ -41,7 +42,7 @@ export function Settings({ snapshot }: { snapshot: GroupSnapshot }): React.React
           </Button>
         </div>
       </section>
-      <section className="card">
+      <section className="card settings-card">
         <h3 className="card-title">Leaving the group</h3>
         {!canManage ? null : (
           <Notice tone="warn">
@@ -56,6 +57,7 @@ export function Settings({ snapshot }: { snapshot: GroupSnapshot }): React.React
           <span className="muted">Helix {snapshot.appVersion} · {snapshot.platform} · keys in {snapshot.vaultDescription}</span>
         </div>
       </section>
+      </div>
 
       {leaveOpen ? <LeaveModal onClose={() => setLeaveOpen(false)} /> : null}
     </div>
@@ -84,26 +86,15 @@ function ProfileCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactElem
   };
 
   return (
-    <section className="card">
+    <section className="card settings-card">
       <h3 className="card-title">This PC</h3>
-      <div className="row" style={{ alignItems: 'flex-end', gap: 10 }}>
-        <Field label="Shown name" hint="Other members see this name next to every file change.">
-          <input
-            className="input"
-            style={{ width: 280 }}
-            value={name}
-            maxLength={40}
-            onChange={(e) => setName(e.target.value)}
-          />
+      <div className="settings-inline-form">
+        <Field label="Shown name">
+          <input className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Button variant="primary" disabled={!changed} busy={busy} onClick={() => void save()}>
-          Save name
-        </Button>
+        <Button variant="primary" disabled={!changed} busy={busy} onClick={() => void save()}>Save</Button>
       </div>
-      <p className="muted" style={{ marginTop: 8 }}>
-        Private keys are protected with {snapshot.vaultDescription}. The storage folder itself only
-        ever moves through the group settings decided at onboarding.
-      </p>
+      <p className="settings-note">{snapshot.vaultDescription} Storage stays in this drive's selected folder.</p>
     </section>
   );
 }
@@ -173,10 +164,10 @@ function StorageCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactElem
   };
 
   return (
-    <section className="card">
+    <section className="card settings-card">
       <h3 className="card-title">Storage on this PC</h3>
       <div className="row wrap" style={{ alignItems: 'flex-end', gap: 10 }}>
-        <Field label="Storage volume" hint="Helix creates and manages its own folder on this drive. Moving is available only before this PC stores files or has active transfers.">
+        <Field label="Storage volume" hint="Helix uses its own managed folder here.">
           <select className="input" style={{ minWidth: 220 }} value={selectedVolume} onChange={(e) => setSelectedVolume(e.target.value)}>
             {volumes.map((volume) => <option key={volume.root} value={volume.root}>{volume.root} · {bytesText(volume.freeBytes)} free</option>)}
           </select>
@@ -185,27 +176,19 @@ function StorageCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactElem
           Save storage volume
         </Button>
       </div>
-      <p className="muted" style={{ marginTop: 6 }}>
-        Current folder: {snapshot.group?.storageRoot ?? 'not set'}. This version supports one storage volume per Helix drive; selecting multiple local volumes is not available.
-      </p>
-      <p className="muted" style={{ marginTop: 0 }}>
-        Physically reserved for this contribution: {bytesText(snapshot.storage?.reservedBytes ?? 0)}.
-      </p>
+      <p className="settings-note">Folder: {snapshot.group?.storageRoot ?? 'not set'} · Reserved on disk: {bytesText(snapshot.storage?.reservedBytes ?? 0)}. One volume is used per drive.</p>
       {reservationMissing ? (
         <Notice tone="warn">This app process has not reserved the full contribution on disk. Quit Helix completely and launch the updated app again before relying on the offered capacity.</Notice>
       ) : null}
-      <div className="settings-row" style={{ borderBottom: '1px solid var(--line)', marginBottom: 12 }}>
+      <div className="settings-row">
         <div>
-          <div className="name">Additional Helix drives</div>
-          <div className="desc">Unavailable in this version: the local profile and core node currently manage one group per app.</div>
+          <div className="name">Other drives</div>
+          <div className="desc">Each drive has its own members, keys, storage, and mount settings.</div>
         </div>
-        <Button disabled title="Multi-group support is not implemented in the core yet.">Not available</Button>
+        <Button small onClick={() => store.navigate('drives')}>Manage</Button>
       </div>
       <div className="row" style={{ alignItems: 'flex-end', gap: 10 }}>
-        <Field
-          label="Cache for other members' files"
-          hint="Extra space, beyond your contribution, used to keep copies of files you read. 0 turns caching off."
-        >
+        <Field label="Cache for other members' files" hint="Extra copies of files you read. 0 disables caching.">
           <input
             className="input"
             style={{ width: 130 }}
@@ -215,9 +198,7 @@ function StorageCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactElem
           />{' '}
           <span className="muted">GB</span>
         </Field>
-        <Button disabled={busy} busy={busy} onClick={() => void saveCache()}>
-          Save cache limit
-        </Button>
+        <Button small disabled={busy} busy={busy} onClick={() => void saveCache()}>Save cache</Button>
       </div>
       <div className="settings-row" style={{ marginTop: 12 }}>
         <div>
@@ -273,7 +254,7 @@ function BandwidthRows({ ui }: { ui: GroupSnapshot['ui'] }): React.ReactElement 
       }
       await expect(api().updateUiSettings(patch));
       await store.refresh();
-      store.toast('info', 'Bandwidth limits saved to the profile. See the note below.');
+      store.toast('info', 'Bandwidth limits saved to this PC.');
     } catch (err) {
       store.toast('error', err instanceof Error ? err.message : String(err));
     } finally {
@@ -282,8 +263,8 @@ function BandwidthRows({ ui }: { ui: GroupSnapshot['ui'] }): React.ReactElement 
   };
 
   return (
-    <>
-      <div className="settings-row" style={{ marginTop: 12 }}>
+    <div className="settings-bandwidth">
+      <div className="settings-row">
         <div>
           <div className="name">Upload / download speed limits</div>
           <div className="desc">Leave empty for unlimited. Example: 2 MB/s</div>
@@ -308,17 +289,14 @@ function BandwidthRows({ ui }: { ui: GroupSnapshot['ui'] }): React.ReactElement 
           </Button>
         </div>
       </div>
-      <Notice tone="warn">
-        Placeholder: speed limits are stored in the profile, but this build of Helix does not
-        enforce them on transfers yet. Settings shown greyed-out elsewhere follow the same rule.
-      </Notice>
+      <p className="settings-note">Saved to this PC, but transfer speed limits are not enforced yet.</p>
       {ui.uploadLimitBytesPerSec > 0 || ui.downloadLimitBytesPerSec > 0 ? (
         <p className="muted" style={{ marginTop: 6 }}>
           Saved limits: upload {ui.uploadLimitBytesPerSec > 0 ? rateText(ui.uploadLimitBytesPerSec) : 'unlimited'} · download{' '}
           {ui.downloadLimitBytesPerSec > 0 ? rateText(ui.downloadLimitBytesPerSec) : 'unlimited'}
         </p>
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -363,7 +341,7 @@ function AppearanceCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactE
   };
 
   return (
-    <section className="card">
+    <section className="card settings-card">
       <h3 className="card-title">Look and behaviour</h3>
       <div className="settings-row">
         <div>
@@ -383,24 +361,26 @@ function AppearanceCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactE
       </div>
       <RowToggle
         name="Close button hides to the tray"
-        desc="Closing the window keeps Helix running in the notification area; use the tray icon or Quit to exit."
+        desc="Keeps Helix running in the notification area. Use Quit to stop it."
         on={ui.minimiseToTray}
         onChange={(v) => void patchUi({ minimiseToTray: v })}
       />
       <RowToggle
         name="Start Helix when Windows starts"
-        desc="Uses the Windows startup list; turning it off removes the entry again."
+        desc="Opens Helix when you sign in to Windows."
         on={ui.launchAtLogin}
         onChange={(v) => void patchUi({ launchAtLogin: v })}
       />
-      <h3 className="card-title" style={{ marginTop: 16 }}>
-        Notifications
-      </h3>
-      <RowToggle name="File transfers" desc="Balloon when transfers finish or fail." on={ui.notifications.transfers} onChange={(v) => void patchNotify('transfers', v)} />
-      <RowToggle name="Conflicts" desc="Balloon when two edits collide." on={ui.notifications.conflicts} onChange={(v) => void patchNotify('conflicts', v)} />
-      <RowToggle name="Members go offline" desc="Balloon when a PC holding pieces goes offline." on={ui.notifications.offlineHosts} onChange={(v) => void patchNotify('offlineHosts', v)} />
-      <RowToggle name="Storage almost full" desc="Balloon when the drive runs low on contributed capacity." on={ui.notifications.lowStorage} onChange={(v) => void patchNotify('lowStorage', v)} />
-      <RowToggle name="Sync problems" desc="Balloon when background syncing fails." on={ui.notifications.syncFailures} onChange={(v) => void patchNotify('syncFailures', v)} />
+      <details className="settings-subsection">
+        <summary>Notifications <span className="aux">5 controls</span></summary>
+        <div className="settings-subsection-content">
+          <RowToggle name="File transfers" desc="Alerts when a transfer finishes or fails." on={ui.notifications.transfers} onChange={(v) => void patchNotify('transfers', v)} />
+          <RowToggle name="Conflicts" desc="Alerts when edits conflict." on={ui.notifications.conflicts} onChange={(v) => void patchNotify('conflicts', v)} />
+          <RowToggle name="Members go offline" desc="Alerts when a storage-holding PC disconnects." on={ui.notifications.offlineHosts} onChange={(v) => void patchNotify('offlineHosts', v)} />
+          <RowToggle name="Storage almost full" desc="Alerts when shared storage is nearly full." on={ui.notifications.lowStorage} onChange={(v) => void patchNotify('lowStorage', v)} />
+          <RowToggle name="Sync problems" desc="Alerts when background sync needs attention." on={ui.notifications.syncFailures} onChange={(v) => void patchNotify('syncFailures', v)} />
+        </div>
+      </details>
     </section>
   );
 }
@@ -498,7 +478,7 @@ function DriveCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactElemen
   };
 
   return (
-    <section className="card">
+    <section className="card settings-card">
       <h3 className="card-title">
         Windows File Explorer drive
         <span className="aux">{status?.mounted ? `Mapped as ${status.letter}` : 'Not mounted'}</span>
@@ -507,23 +487,14 @@ function DriveCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactElemen
         <div className="settings-row">
           <div>
             <div className="name">Storage behind this drive</div>
-            <div className="desc">
-              This PC offers <b>{bytesText(offered)}</b> to the group and stores <b>{bytesText(storedHere)}</b> for it
-              right now; the group can accept <b>{bytesText(groupFree)}</b> more file content in total.{' '}
-              {status?.engine === 'driver'
-                ? "Explorer reads these numbers from Helix, so the drive's size and free space belong to the group."
-                : "Windows draws this drive's capacity bar from this PC's local disk and ignores Helix's quota, so trust these numbers rather than that bar."}
-            </div>
+            <div className="desc">Offers {bytesText(offered)} · stores {bytesText(storedHere)} · {bytesText(groupFree)} logical room. {status?.engine === 'driver' ? 'Explorer shows group capacity.' : 'WebDAV may show host-disk capacity instead.'}</div>
           </div>
         </div>
       ) : null}
       <div className="settings-row">
         <div>
           <div className="name">Mount on start</div>
-          <div className="desc">
-            Mount the shared group drive when Helix starts.
-            {status?.engine === 'driver' ? ' Helix uses its bundled driver, so no Windows service is needed.' : ' The WebClient service must already be running.'}
-          </div>
+          <div className="desc">Mount this drive when Helix starts. {status?.engine === 'driver' ? 'Uses the Helix filesystem driver.' : 'Needs Windows WebClient.'}</div>
         </div>
         <Toggle label="Mount on start" on={mountOnStart} onChange={setMountOnStart} />
       </div>
@@ -544,17 +515,13 @@ function DriveCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactElemen
         <Button disabled={busy || !status?.mounted} onClick={() => void expect(api().openDrive()).catch((err) => store.toast('error', err instanceof Error ? err.message : String(err)))}>Open in Explorer</Button>
         <Button variant="subtle" onClick={() => store.navigate('files')}>Open in Helix Files</Button>
       </div>
-      {!status?.mounted ? <Notice tone="warn">{status?.service ?? 'Checking the drive engine…'}</Notice> : null}
+      {!status?.mounted ? <p className="settings-note">{status?.service ?? 'Checking the drive engine…'}</p> : null}
       {status?.mounted && status.engine === 'webdav' ? (
-        <Notice tone="warn">
-          Windows confirms the drive mapping, but its WebDAV redirector may still show an empty folder. If that happens, use <b>Open in Helix Files</b>; the app uses the same shared drive.
-        </Notice>
+        <p className="settings-note">WebDAV enumeration can vary on Windows. If Explorer is empty, open the same drive in Helix Files.</p>
       ) : null}
-      {status?.mounted && status.engine === 'driver' ? (
-        <Notice>{status.service}</Notice>
-      ) : null}
+      {status?.mounted && status.engine === 'driver' ? <p className="settings-note">{status.service}</p> : null}
       {status?.engine !== 'driver' ? (
-        <p className="muted" style={{ marginTop: 8 }}>Windows may limit single-file WebDAV transfers to about 50 MB unless its system-wide limit is changed manually. Helix does not change that setting automatically.</p>
+        <p className="settings-note">Windows may limit WebDAV files to about 50 MB. Helix leaves system settings unchanged.</p>
       ) : null}
     </section>
   );
@@ -603,15 +570,17 @@ function ConnectionCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactE
   if (!group) return <></>;
 
   return (
-    <section className="card">
-      <h3 className="card-title">
-        How this PC reaches members
-        <span className="aux">changes apply after restarting Helix</span>
-      </h3>
+    <details className="card settings-card settings-disclosure">
+      <summary className="settings-disclosure-summary">
+        <span>How this PC reaches members</span>
+        <span className="aux">{changed ? 'Unsaved' : 'Network · restart to apply'}</span>
+      </summary>
+      <div className="settings-disclosure-content">
+      <p className="settings-note">LAN finds nearby PCs. A reachable relay can connect members across networks.</p>
       <div className="settings-row">
         <div>
           <div className="name">LAN discovery</div>
-          <div className="desc">Finding members on your local network automatically. Keep on unless your network forbids it.</div>
+          <div className="desc">Finds members on this local network.</div>
         </div>
         <Toggle label="LAN discovery" on={lan} onChange={(v) => setLan(v)} />
       </div>
@@ -631,7 +600,7 @@ function ConnectionCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactE
       <div className="settings-row">
         <div style={{ maxWidth: 430 }}>
           <div className="name">Rendezvous/relay server (optional)</div>
-          <div className="desc">Enter a TCP host:port or secure WebSocket URL ending in /relay. All group PCs need the same reachable relay.</div>
+          <div className="desc">Use the same reachable relay address on each group PC.</div>
         </div>
         <input
           className="input"
@@ -641,17 +610,13 @@ function ConnectionCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactE
           onChange={(e) => setRendezvous(e.target.value)}
         />
       </div>
-      <p className="muted" style={{ marginTop: 8 }}>
-        {changed
-          ? 'Unsaved changes on this card.'
-          : 'Saved: everything on this card lands in the local profile and is read when the node starts next.'}
-      </p>
       <div className="row" style={{ marginTop: 8 }}>
         <Button variant="primary" disabled={!changed || busy} busy={busy} onClick={() => void save()}>
-          Save connection settings
+          Save network settings
         </Button>
       </div>
-    </section>
+      </div>
+    </details>
   );
 }
 
@@ -695,13 +660,14 @@ function GroupCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactElemen
   };
 
   return (
-    <section className="card">
-      <h3 className="card-title">
-        Group-wide settings
-        <span className="aux">admin</span>
-      </h3>
+    <details className="card settings-card settings-disclosure">
+      <summary className="settings-disclosure-summary">
+        <span>Group-wide settings</span>
+        <span className="aux">Admin</span>
+      </summary>
+      <div className="settings-disclosure-content">
       <div className="row" style={{ alignItems: 'flex-end', gap: 14 }}>
-        <Field label="Copies of every file" hint="More copies survive more offline PCs; each copy takes space on member drives.">
+        <Field label="Copies of every file" hint="More copies use more member storage.">
           <select className="input" style={{ width: 90 }} value={replication} onChange={(e) => setReplication(e.target.value)}>
             {[1, 2, 3, 4].map((n) => (
               <option key={n} value={n}>
@@ -710,7 +676,7 @@ function GroupCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactElemen
             ))}
           </select>
         </Field>
-        <Field label="Trash kept for (days)" hint="After this long, deleted content is cleaned up at the next sweep.">
+        <Field label="Trash kept (days)" hint="Deleted content is cleaned after this period.">
           <input
             className="input"
             style={{ width: 90 }}
@@ -720,7 +686,7 @@ function GroupCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactElemen
           />
         </Field>
         <Button variant="primary" disabled={!changed || invalid || busy} busy={busy} onClick={() => void save()}>
-          Save group settings
+          Save
         </Button>
       </div>
       {invalid ? <p className="muted">Copies must be 1-4, retention 1-365 days.</p> : null}
@@ -737,7 +703,8 @@ function GroupCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactElemen
           ) : null,
         )}
       </ul>
-    </section>
+      </div>
+    </details>
   );
 }
 

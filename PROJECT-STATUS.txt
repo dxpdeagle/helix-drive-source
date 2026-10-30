@@ -403,31 +403,136 @@ shows as online in the tree. `npm run typecheck` and `npm run build` passed.
 The UI has not been launched for visual/runtime review yet. Package version is
 being prepared as 0.1.6 so this change is delivered through the updater.
 
+2026-10-31 - Drives-first welcome, updater feedback, and mount letter safety
+Continued implementation at current checkout main/c7da507. Added an explicit
+"Continue to your drives" option to the welcome screen and keep Drives as the
+route after create/join, tray reopen, and second-instance reopen. The choice to
+skip welcome is kept in renderer localStorage; unconfigured installs can use
+Drives without creating or joining first. Replaced the static startup logo
+breathing effect with the existing HELIX DNA mark rotating in large and settling
+into its loading size; reduced-motion disables the animation.
+
+Connected the updater UI to its actual checking, available, download progress,
+downloaded, cancellation, error, and restart-to-install states. Added a user
+cancel action backed by electron-updater's CancellationToken, actual progress
+only, connection/unavailable wording, and a restart status after the user
+chooses restart. The installer starts after the app closes; any Windows UAC or
+installer window remains OS-controlled. Added the existing builder-util-runtime
+9.7.0 as a direct desktop dependency for its cancellation token API.
+
+Before any Explorer mount, Windows logical disks are enumerated. If the saved
+letter is occupied, Helix selects the next verified free D:–Z: letter; if none
+is available, mount reports that the drive remains usable inside HELIX. Failure
+to enumerate letters fails closed. Added test coverage for occupied, invalid,
+fallback, and exhausted letter selection. Added shared drive-name normalization
+and catalog validation so invalid stored names are rejected without replacing
+the catalog.
+
+Changed: package-lock.json; packages/core/src/config.ts and
+packages/core/src/test/core.test.ts; packages/desktop/package.json,
+src/main/index.ts, src/main/ipc.ts, src/main/runtime.ts, src/main/tray.ts,
+src/main/updater.ts, src/preload/index.ts, src/renderer/app/App.tsx,
+src/renderer/styles.css, src/renderer/views/Onboarding.tsx, and
+src/shared/types.ts; packages/webdav/src/index.ts, src/mount.ts, and
+src/test/webdav.test.ts.
+
+Commands and results: `npm install --workspace @helix/desktop --save-exact
+builder-util-runtime@9.7.0 --package-lock-only --ignore-scripts --offline`
+succeeded (404 packages audited, 0 vulnerabilities); `npm run build` passed
+for core, WebDAV, and desktop; `npm run typecheck` passed for all four
+workspaces; `npm test` passed 17/17; `node --test --test-force-exit
+packages/webdav/dist/test/*.test.js` passed 9/9; `git diff --check` passed.
+The first typecheck exposed the new helper functions missing from package
+exports, and the first WebDAV run exposed that the fallback selected E: instead
+of the next letter after H:. Both were corrected and the full checks passed.
+
+Migration still points drives.json at the existing legacy profile and vault;
+no profile, key, operation log, or chunk data is moved or deleted. Corrupt
+catalogs/profiles remain fail-closed. Core corruption and two-node isolation
+tests passed, but no desktop legacy-profile migration/restart was exercised.
+No Electron visual run, real Windows mount/enumeration check, live updater
+download/cancellation/install, installer/UAC run, WAN join, `npm run dist`, or
+publish was performed. Existing untracked release-0.1.5/ and release-0.1.6/
+directories were preserved. Keep the task PROCESSING until desktop restart,
+Explorer, updater, and visual runtime checks are completed.
+
+2026-10-31 - All-screen HELIX theme, logo asset, and 0.1.7 package prepared
+Applied the user's new dark-navy reference direction across the desktop shell
+and shared screen components: calmer card surfaces, blue focus/selection and
+actions, restrained purple accents, responsive table/card wrapping, and reduced
+glow/gradient effects. Kept the existing file, transfer, conflict, trash,
+storage and settings actions intact. Moved the updater status banner inside the
+scrollable content area so it no longer adds an unexpected grid row over the
+workspace. Reused the existing user-supplied HELIX mark; renderer screens now
+import it as a bundled asset instead of resolving an absolute /helix-mark.png
+path, which could break under file:// in the packaged app. The top title bar
+shows HELIX and the sidebar contains the mark by itself. The startup mark still
+settles into place, but no longer spins continuously or glows. Reduced-motion
+rules remain in place.
+
+Changed this turn: package.json, package-lock.json,
+packages/desktop/package.json, packages/desktop/src/renderer/app/App.tsx,
+packages/desktop/src/renderer/styles.css,
+packages/desktop/src/renderer/views/Drives.tsx,
+packages/desktop/src/renderer/views/Onboarding.tsx, and this status file.
+The previously existing multi-drive, updater, and WebDAV changes in the working
+tree were preserved and included in the combined 0.1.7 candidate source; no
+existing release directories or user data were altered.
+
+Remote v0.1.6 and tag v0.1.6 were verified as the latest existing release/tag;
+v0.1.7 was unused. Root and desktop versions were set to 0.1.7, then the lock
+file was synchronized offline. `npm run vendor` succeeded using the already
+present vendor files. `npm run typecheck`, `npm run build`, `npm test` (17/17),
+`node --test --test-force-exit packages/webdav/dist/test/*.test.js` (9/9),
+`npm run build:rendezvous`, and `git diff --check` passed. Electron renderer
+build emitted the hashed asset `out/renderer/assets/helix-mark-C1B6d9B2.png`.
+`npm run dist -w @helix/desktop -- --publish never
+--config.directories.output=C:\Users\DEAGLE\Documents\Codex\helix-release-0.1.7-final`
+passed and created the installer, blockmap, and latest.yml in a new folder;
+the prior preliminary candidate folder was also left untouched. Neither
+installer has been run. The installer is unsigned because no code-signing
+certificate is configured.
+
+Public v0.1.7 release is pending: next, commit only tracked HELIX source/status
+changes (exclude untracked release-0.1.5/ and release-0.1.6/ artifact folders),
+push the verified v0.1.7 tag to run the existing release workflow, and verify
+the public release assets. UI visual runtime, updater download/install,
+Explorer mount/enumeration, and migration restart remain unverified. Keep this
+task PROCESSING until publication and asset verification succeed; keep the
+separate multi-drive task PROCESSING until its outstanding runtime checks pass.
+
 ================================================================================
 
 Last updated: 2026-10-31 (Asia/Karachi)
 Repository: D:\HELIX FINAL
 GitHub: https://github.com/dxpdeagle/helix-drive
-Current source commit: 53d3cf0 (multi-drive release source; UI pass is pending commit)
-Current desktop release: v0.1.5 (0.1.6 UI update in progress)
-Release: https://github.com/dxpdeagle/helix-drive/releases/tag/v0.1.5
+Current branch/HEAD: main / c7da507 (this session's source changes are uncommitted)
+Current source package version: 0.1.7
+Latest verified public release/tag: v0.1.6. v0.1.7 installer artifacts are
+prepared locally; public publication and asset verification are pending.
 
 ================================================================================
 ACTIVE TASK TRACKER
 ================================================================================
 MULTI-DRIVE / DRIVES-FIRST / CUSTOM DRIVE NAMES: PROCESSING
 UI REFINEMENT / STORAGE TREE / HELIX PALETTE: PROCESSING
+ALL-SCREEN HELIX THEME / USER LOGO LAYOUT / 0.1.7 RELEASE: PROCESSING
+(started 2026-10-31; code/checks/package pass, publication still pending)
 User request: unlimited drive entries (no artificial software count cap),
 user-chosen drive names, optional invitations, shared finite storage budget,
 and a Drives-first app flow. Work started 2026-10-31.
 Do not change this to Done until code, migration, relevant checks and build
 finish. If blocked, leave Processing and explain the exact blocker.
 VERIFIED COMPLETE (source/check evidence only): catalog/profile/vault corruption
-preservation tests; two-node group/key/profile/storage-root isolation; workspace
-typecheck and build; Drives list/create/join/switch/rename is in source. Desktop
-runtime and Windows mount behavior are not runtime-verified.
-IN PROGRESS: legacy migration integration, restart/switch runtime verification,
-occupied/no-free-letter Explorer behavior, and end-to-end joining/approval.
+preservation tests; two-node group/key/profile/storage-root isolation; drive
+name validation; occupied/fallback/exhausted drive-letter selection; workspace
+typecheck/build; core 17/17 and WebDAV 9/9 tests. Drives list/create/join/
+switch/rename and welcome-to-Drives are implemented in source.
+IMPLEMENTED BUT NOT RUNTIME-VERIFIED: startup animation, updater progress/cancel/
+restart UI, desktop drive migration/selection, and actual Explorer mount choice.
+IN PROGRESS: legacy migration/restart integration; visual startup and welcome
+review; actual Windows occupied/no-free-letter behavior; live updater check,
+download, cancellation and restart; join approval across devices.
 NOT STARTED: simultaneous multi-drive Explorer mounts; WAN joining a secondary
 drive across two PCs.
 BLOCKED: none.
@@ -435,8 +540,11 @@ KNOWN LIMITATIONS: only the selected drive's HelixNode and Explorer mount run in
 the active desktop context; switching stops the previous node. Drive letters
 remain finite. New drives can be created with zero local contribution; logical
 capacity depends on actual peer contributions and replication. v0.1.5 installer
-was packaged/published but was not installed here. Windows Explorer behavior
-and the new UI's visual runtime remain unverified.
+was recorded as packaged/published in the prior handoff but was not installed
+or rechecked here. Windows WebDAV enumeration may still depend on WebClient and
+may show incorrect capacity/empty enumeration; driver mode, new UI visuals, and
+all updater runtime paths remain unverified. The app cannot control the Windows
+installer/UAC screen after quitAndInstall starts.
 ================================================================================
 
 HANDOFF RULES FOR THE NEXT AI

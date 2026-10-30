@@ -43,7 +43,7 @@ app.on('second-instance', (_event, commandLine) => {
   const invite = commandLine.find((arg) => arg.startsWith('helix://invite/'));
   if (invite) receiveInvite(invite);
   else {
-    windows?.send('ev', { type: 'navigate', route: 'dashboard' });
+    windows?.send('ev', { type: 'navigate', route: 'drives' });
     windows?.showMainWindow();
   }
 });

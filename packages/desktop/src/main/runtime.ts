@@ -12,8 +12,9 @@ import {
   inviteExpired,
   DriveCatalogStore,
   ProfileStore,
+  normalizeDriveName,
 } from '@helix/core';
-import { WebdavServer, mountDrive, unmountDrive, currentMapping, webClientStatus, openInExplorer, davUncPath, disconnectStaleHelixMappings, availableLetters } from '@helix/webdav';
+import { WebdavServer, mountDrive, unmountDrive, currentMapping, webClientStatus, openInExplorer, davUncPath, disconnectStaleHelixMappings, availableLetters, selectFreeDriveLetter } from '@helix/webdav';
 import type {
   Capability,
   DriveEntry,
@@ -269,8 +270,7 @@ export class HelixRuntime {
   }
 
   async renameDrive(groupId: string, name: string): Promise<void> {
-    const clean = name.trim().replace(/\s+/g, ' ');
-    if (clean.length < 1 || clean.length > 64 || /[<>:"/\\|?*\u0000-\u001f]/.test(clean)) throw new Error('Drive names must be 1–64 characters and cannot contain Windows path characters.');
+    const clean = normalizeDriveName(name);
     const drive = this.catalog.drives.find((entry) => entry.groupId === groupId);
     if (!drive) throw new Error('That drive is not in this Helix catalog.');
     drive.name = clean;
@@ -286,8 +286,7 @@ export class HelixRuntime {
   }
 
   async createDrive(params: CreateGroupParams): Promise<void> {
-    const name = params.groupName.trim().replace(/\s+/g, ' ');
-    if (name.length < 1 || name.length > 64 || /[<>:"/\\|?*\u0000-\u001f]/.test(name)) throw new Error('Drive names must be 1–64 characters and cannot contain Windows path characters.');
+    const name = normalizeDriveName(params.groupName);
     if (params.displayName.trim().length < 2) throw new Error('Give yourself a name.');
     await this.assertLocalStorageRoot(params.storageRoot);
     await this.ensureStorageCapacity(params.storageRoot, params.contributionBytes);
@@ -1140,6 +1139,15 @@ export class HelixRuntime {
     // accumulating red "disconnected" network locations from earlier runs.
     await disconnectStaleHelixMappings().catch(() => undefined);
     if (!this.driver?.isAlive()) await cleanupStaleDriverMounts().catch(() => undefined);
+    // Never let a preferred letter replace a local disk or another network
+    // drive. If it is occupied, choose only from Windows' verified free set.
+    const letter = selectFreeDriveLetter(node.profile.ui.driveLetter, await availableLetters());
+    if (letter !== node.profile.ui.driveLetter.toUpperCase()) {
+      node.profile.ui.driveLetter = letter;
+      const store = this.profileStores.get(node) ?? this.profileStore;
+      await store?.save(node.profile);
+      this.target.send('ev', { type: 'state' });
+    }
     if (!this.webdavServer) {
       this.webdavServer = new WebdavServer({
         vfs: node.vfs,
@@ -1153,7 +1161,6 @@ export class HelixRuntime {
       });
     }
     const url = await this.webdavServer.start();
-    const letter = node.profile.ui.driveLetter;
     const label = driveLabel(node.profile.group.groupName, driveCapacityBytes(node));
     const iconPath = driveIconPath();
 

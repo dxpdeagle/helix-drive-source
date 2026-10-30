@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api, expect } from '../api';
 import { store } from '../state';
 import { Button, Field, Notice } from '../components/ui';
+import helixMark from '../assets/helix-mark.png';
 
 type DriveItem = { groupId: string; name: string; active: boolean; role: string };
 
@@ -40,7 +41,7 @@ export function Drives(): React.ReactElement {
     {drives.length === 0 ? <Notice>You do not have any drives yet. Create one or join using an invite.</Notice> : null}
     <div className="drive-list">
       {drives.map((drive) => <div className={`card drive-card${drive.active ? ' is-active' : ''}`} key={drive.groupId}>
-        <div className="drive-card-main"><span className="drive-card-mark"><img src="/helix-mark.png" alt="" /></span><div className="drive-card-name"><strong>{drive.name}</strong><span>{drive.active ? 'Selected' : 'Shared drive'}</span></div></div>
+        <div className="drive-card-main"><span className="drive-card-mark"><img src={helixMark} alt="" /></span><div className="drive-card-name"><strong>{drive.name}</strong><span>{drive.active ? 'Selected' : 'Shared drive'}</span></div></div>
         <div className="drive-card-actions">
         <Button small onClick={() => { const next = window.prompt('Drive name', drive.name); if (next?.trim()) void expect(api().renameDrive(drive.groupId, next)).then(refresh).catch((e) => setError(String(e))); }}>Rename</Button>
         <Button variant={drive.active ? 'default' : 'primary'} disabled={busy} onClick={() => void openDrive(drive)}>{drive.active ? 'Open drive' : 'Switch to drive'}</Button>

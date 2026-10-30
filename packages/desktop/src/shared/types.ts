@@ -138,7 +138,7 @@ export interface AppInfo {
 }
 
 export interface UpdateStatus {
-  state: 'idle' | 'checking' | 'available' | 'downloading' | 'downloaded' | 'not-available' | 'error' | 'unsupported';
+  state: 'idle' | 'checking' | 'available' | 'downloading' | 'downloaded' | 'restarting' | 'not-available' | 'error' | 'unsupported';
   version?: string;
   percent?: number;
   message?: string;
@@ -224,6 +224,7 @@ export interface HelixBridge {
   updateStatus: () => Promise<IpcResult<UpdateStatus>>;
   checkForUpdates: () => Promise<IpcResult<UpdateStatus>>;
   downloadUpdate: () => Promise<IpcResult<null>>;
+  cancelUpdateDownload: () => Promise<IpcResult<null>>;
   installUpdate: () => Promise<IpcResult<null>>;
   onUpdateStatus: (listener: (status: UpdateStatus) => void) => () => void;
   consumeInvite: () => Promise<IpcResult<string | null>>;

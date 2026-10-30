@@ -5,6 +5,7 @@ import { bytesText, parseSizeText } from '../format';
 import { store, useStore } from '../state';
 import { Button, Field, Notice } from '../components/ui';
 import { IconFolder, IconGroup, IconLink } from '../components/icons';
+import helixMark from '../assets/helix-mark.png';
 
 type Mode = 'welcome' | 'create' | 'join';
 
@@ -15,12 +16,12 @@ const PRESETS_GB = [25, 50, 100, 250];
  * an invite from an existing member. Both collect the same local facts: who
  * this PC is, where group data may live, and how much of the disk is offered.
  */
-export function Onboarding({ pending }: { pending: boolean }): React.ReactElement {
+export function Onboarding({ pending, onContinue }: { pending: boolean; onContinue?: () => void }): React.ReactElement {
   if (pending) return <PendingJoin />;
-  return <OnboardingFlow />;
+  return <OnboardingFlow onContinue={onContinue} />;
 }
 
-function OnboardingFlow(): React.ReactElement {
+function OnboardingFlow({ onContinue }: { onContinue?: () => void }): React.ReactElement {
   const [mode, setMode] = useState<Mode>('welcome');
   const [initialInvite, setInitialInvite] = useState('');
   const snapshot = useStore((s) => s.snapshot);
@@ -42,7 +43,7 @@ function OnboardingFlow(): React.ReactElement {
     <div className="gate">
       <div className="gate-card">
         <div className="gate-head">
-          <img className="brand-mark brand-image" src="/helix-mark.png" alt="" />
+          <img className="brand-mark brand-image" src={helixMark} alt="" />
           <div>
             <h1>Welcome to Helix</h1>
             <p>
@@ -56,6 +57,7 @@ function OnboardingFlow(): React.ReactElement {
           <Welcome
             onCreate={() => setMode('create')}
             onJoin={() => setMode('join')}
+            onContinue={onContinue}
             vault={snapshot?.vaultDescription ?? ''}
           />
         ) : mode === 'create' ? (
@@ -68,7 +70,7 @@ function OnboardingFlow(): React.ReactElement {
   );
 }
 
-function Welcome({ onCreate, onJoin, vault }: { onCreate: () => void; onJoin: () => void; vault: string }) {
+function Welcome({ onCreate, onJoin, onContinue, vault }: { onCreate: () => void; onJoin: () => void; onContinue?: () => void; vault: string }) {
   return (
     <>
       <div className="choice-grid">
@@ -90,6 +92,7 @@ function Welcome({ onCreate, onJoin, vault }: { onCreate: () => void; onJoin: ()
           <p>Paste a Helix invite from a group member. An admin approves, then the drive appears.</p>
         </button>
       </div>
+      {onContinue ? <Button variant="primary" onClick={onContinue}>Continue to your drives</Button> : null}
       <p className="muted" style={{ marginTop: 18, userSelect: 'text' }}>
         {vault}
       </p>
@@ -229,7 +232,7 @@ function CreateForm({ onBack }: { onBack: () => void }): React.ReactElement {
       );
       await store.refresh();
       store.toast('success', `Group "${groupName.trim()}" is ready. You are its first admin.`);
-      store.navigate('dashboard');
+      store.navigate('drives');
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -333,7 +336,7 @@ function JoinForm({ initialInvite, onBack }: { initialInvite: string; onBack: ()
       await store.refresh();
       if (outcome.status === 'joined') {
         store.toast('success', outcome.message);
-        store.navigate('dashboard');
+        store.navigate('drives');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -403,7 +406,7 @@ function PendingJoin(): React.ReactElement {
     <div className="gate">
       <div className="gate-card" style={{ maxWidth: 560 }}>
         <div className="gate-head">
-          <img className="brand-mark brand-image" src="/helix-mark.png" alt="" />
+          <img className="brand-mark brand-image" src={helixMark} alt="" />
           <div>
             <h1>Waiting for an admin to approve you</h1>
             <p>

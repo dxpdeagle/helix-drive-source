@@ -8,7 +8,18 @@ import { randomBytes } from 'node:crypto';
 
 import { HelixNode, ProfileStore, FileVault } from '@helix/core';
 import { WebdavServer } from '../server';
-import { davUncPath } from '../mount';
+import { davUncPath, freeDriveLetters, selectFreeDriveLetter } from '../mount';
+
+test('drive-letter selection excludes occupied letters and handles exhaustion', () => {
+  const free = freeDriveLetters(['C:', 'D:', 'h:', 'Z:']);
+  assert.equal(free.includes('D:'), false);
+  assert.equal(free.includes('H:'), false);
+  assert.equal(free.includes('Z:'), false);
+  assert.equal(free.includes('C:'), false);
+  assert.equal(selectFreeDriveLetter('H:', free), 'I:');
+  assert.equal(selectFreeDriveLetter('C:', free), 'E:');
+  assert.throws(() => selectFreeDriveLetter('H:', []), /No free Windows drive letters/);
+});
 
 interface Dav {
   server: WebdavServer;

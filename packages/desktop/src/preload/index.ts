@@ -40,6 +40,7 @@ const api: HelixBridge = {
   renameDrive: (groupId, name) => call<null>('drives:rename', groupId, name),
   checkForUpdates: () => call<UpdateStatus>('app:checkForUpdates'),
   downloadUpdate: () => call<null>('app:downloadUpdate'),
+  cancelUpdateDownload: () => call<null>('app:cancelUpdateDownload'),
   installUpdate: () => call<null>('app:installUpdate'),
   onUpdateStatus: (listener) => {
     const wrapped = (_e: unknown, payload: unknown) => {

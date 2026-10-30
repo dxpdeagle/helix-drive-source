@@ -86,7 +86,7 @@ export class TrayController {
   }
 
   private openApp(): void {
-    this.windows.send('ev', { type: 'navigate', route: 'dashboard' });
+    this.windows.send('ev', { type: 'navigate', route: 'drives' });
     this.windows.showMainWindow();
   }
 

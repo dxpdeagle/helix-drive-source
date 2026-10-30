@@ -7,7 +7,7 @@ import type {
 } from '../shared/types';
 import type { GroupSettings } from '@helix/core';
 import type { HelixRuntime } from './runtime';
-import { checkForUpdates, currentUpdateStatus, downloadUpdate, installUpdate } from './updater';
+import { cancelUpdateDownload, checkForUpdates, currentUpdateStatus, downloadUpdate, installUpdate } from './updater';
 
 /**
  * IPC registration.
@@ -45,6 +45,7 @@ export function registerIpc(
   ipcMain.handle('app:updateStatus', () => ok(() => currentUpdateStatus()));
   ipcMain.handle('app:checkForUpdates', () => ok(() => checkForUpdates()));
   ipcMain.handle('app:downloadUpdate', () => ok(() => downloadUpdate()));
+  ipcMain.handle('app:cancelUpdateDownload', () => ok(() => cancelUpdateDownload()));
   ipcMain.handle('app:installUpdate', () => ok(() => installUpdate()));
   ipcMain.handle('app:versionNotesEnabled', () => ok(() => false));
   ipcMain.handle('app:quit', () => {

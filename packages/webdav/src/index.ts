@@ -5,6 +5,8 @@ export {
   unmountDrive,
   openInExplorer,
   availableLetters,
+  freeDriveLetters,
+  selectFreeDriveLetter,
   currentMapping,
   davUncPath,
   brandDriveLetter,

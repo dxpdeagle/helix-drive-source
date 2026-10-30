@@ -144,6 +144,15 @@ export interface LocalDriveCatalog {
   drives: LocalDriveRecord[];
 }
 
+/** Normalize and validate a user-visible drive name before it is persisted. */
+export function normalizeDriveName(input: string): string {
+  const name = input.trim().replace(/\s+/g, ' ');
+  if (!name || Array.from(name).length > 64 || /[<>:"/\\|?*\u0000-\u001f]/.test(name)) {
+    throw new Error('Drive names must be 1–64 characters and cannot contain Windows path characters.');
+  }
+  return name;
+}
+
 export class DriveCatalogStore {
   constructor(private readonly file: string) {}
 
@@ -165,11 +174,16 @@ export class DriveCatalogStore {
     const seen = new Set<string>();
     const drives = parsed.drives.map((record) => {
       if (!record || typeof record.groupId !== 'string' || !record.groupId ||
-          typeof record.name !== 'string' || record.name.length < 1 || record.name.length > 64 ||
+          typeof record.name !== 'string' ||
           typeof record.storageKey !== 'string' ||
           !(record.storageKey === 'legacy' || /^[a-f0-9]{64}$/.test(record.storageKey)) ||
           seen.has(record.groupId)) {
         throw new Error('The local Helix drives catalog contains an invalid or duplicate drive entry. It was preserved.');
+      }
+      try {
+        if (normalizeDriveName(record.name) !== record.name) throw new Error('not normalized');
+      } catch {
+        throw new Error('The local Helix drives catalog contains an invalid drive name. It was preserved.');
       }
       seen.add(record.groupId);
       return { groupId: record.groupId, name: record.name, storageKey: record.storageKey };
@@ -182,6 +196,18 @@ export class DriveCatalogStore {
   }
 
   async save(catalog: LocalDriveCatalog): Promise<void> {
+    const seen = new Set<string>();
+    for (const record of catalog.drives) {
+      if (!record.groupId || seen.has(record.groupId) ||
+          !(record.storageKey === 'legacy' || /^[a-f0-9]{64}$/.test(record.storageKey)) ||
+          normalizeDriveName(record.name) !== record.name) {
+        throw new Error('The local Helix drives catalog contains an invalid drive entry. It was not saved.');
+      }
+      seen.add(record.groupId);
+    }
+    if (catalog.activeGroupId && !seen.has(catalog.activeGroupId)) {
+      throw new Error('The active Helix drive is missing from the catalog. The catalog was not saved.');
+    }
     await fs.mkdir(path.dirname(this.file), { recursive: true });
     const temp = `${this.file}.${process.pid}.${Date.now()}.tmp`;
     await fs.writeFile(temp, JSON.stringify(catalog, null, 2), 'utf8');

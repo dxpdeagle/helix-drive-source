@@ -104,21 +104,48 @@ export async function availableLetters(): Promise<string[]> {
   const used = new Set<string>();
   try {
     const { stdout } = await run(
-      'powershell -NoProfile -NonInteractive -Command "(Get-PSDrive -PSProvider FileSystem).Name -join \',\'"',
+      'powershell -NoProfile -NonInteractive -Command "(Get-CimInstance Win32_LogicalDisk | ForEach-Object DeviceID) -join \',\'"',
       { windowsHide: true, timeout: 20_000 },
     );
     for (const name of stdout.trim().split(',')) {
-      if (name.trim()) used.add(`${name.trim().toUpperCase()}:`);
+      if (/^[A-Z]:$/i.test(name.trim())) used.add(name.trim().toUpperCase());
     }
-  } catch {
-    // If we cannot enumerate, offer everything and let `net use` be the judge.
+  } catch (error) {
+    throw new MountError(
+      `Helix could not check which Windows drive letters are occupied: ${messageOf(error).trim()}`,
+      'Try mounting again. Helix will not choose a drive letter until Windows confirms it is free.',
+    );
   }
+  return freeDriveLetters(used);
+}
+
+/** Pure selection helper so drive-letter collision handling can be checked off Windows. */
+export function freeDriveLetters(usedLetters: Iterable<string>): string[] {
+  const used = new Set([...usedLetters].map((letter) => letter.trim().replace(/:?$/, ':').toUpperCase()));
   const out: string[] = [];
   for (let code = 'D'.charCodeAt(0); code <= 'Z'.charCodeAt(0); code += 1) {
     const letter = `${String.fromCharCode(code)}:`;
     if (!used.has(letter)) out.push(letter);
   }
   return out;
+}
+
+/** Keep a preferred letter when free; otherwise choose a verified free one. */
+export function selectFreeDriveLetter(preferred: string, available: readonly string[]): string {
+  const free = new Set(available.map((letter) => normaliseLetter(letter)));
+  let wanted: string | null = null;
+  try { wanted = normaliseLetter(preferred); } catch { /* Fall back to a verified free letter. */ }
+  if (wanted && free.has(wanted)) return wanted;
+  const letters = Array.from({ length: 23 }, (_, index) => `${String.fromCharCode('D'.charCodeAt(0) + index)}:`);
+  const start = wanted ? (wanted.charCodeAt(0) - 'D'.charCodeAt(0) + 1) % letters.length : 0;
+  for (let offset = 0; offset < letters.length; offset += 1) {
+    const candidate = letters[(start + offset) % letters.length];
+    if (free.has(candidate)) return candidate;
+  }
+  throw new MountError(
+    'No free Windows drive letters are available for the Helix Explorer mount.',
+    'The drive is still available inside Helix. Free a letter from D: to Z: and try mounting again.',
+  );
 }
 
 /** What `letter` is currently mapped to, if anything. */

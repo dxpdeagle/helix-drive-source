@@ -15,7 +15,7 @@ import { materialize, ROOT_ID, resolvePath, liveChildren } from '../oplog/state'
 import { ChunkStore, QuotaExceededError } from '../storage/chunkstore';
 import { planFor, rendezvousWeight } from '../storage/placement';
 import { HelixNode } from '../node';
-import { DriveCatalogStore, ProfileStore, FileVault, defaultProfile } from '../config';
+import { DriveCatalogStore, ProfileStore, FileVault, defaultProfile, normalizeDriveName } from '../config';
 import { sha256hex } from '../ids';
 
 async function tempDir(label: string): Promise<string> {
@@ -38,6 +38,18 @@ test('drive catalog preserves independent entries and rejects corruption without
   await fs.writeFile(file, '{broken');
   await assert.rejects(catalog.load());
   assert.equal(await fs.readFile(file, 'utf8'), '{broken', 'invalid catalog remains recoverable');
+});
+
+test('drive names normalize whitespace and reject unsafe or overlong values', async () => {
+  assert.equal(normalizeDriveName('  Family   Drive  '), 'Family Drive');
+  assert.throws(() => normalizeDriveName('  '), /Drive names must be/);
+  assert.throws(() => normalizeDriveName('Bad:Name'), /Drive names must be/);
+  assert.throws(() => normalizeDriveName('x'.repeat(65)), /Drive names must be/);
+  const dir = await tempDir('catalog-invalid-name');
+  const file = path.join(dir, 'drives.json');
+  await fs.writeFile(file, JSON.stringify({ version: 1, drives: [{ groupId: 'g', name: 'Bad/Name', storageKey: 'legacy' }] }));
+  await assert.rejects(new DriveCatalogStore(file).load(), /invalid drive name/);
+  assert.match(await fs.readFile(file, 'utf8'), /Bad\/Name/, 'invalid catalog remains recoverable');
 });
 
 test('invalid profile JSON is surfaced and never replaced by a blank profile', async () => {
