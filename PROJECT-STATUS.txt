@@ -532,20 +532,20 @@ bufferutil main-process exception. The Windows v0.1.9 installer was built
 unsigned at C:\Users\DEAGLE\Documents\Codex\helix-release-0.1.9-final.
 Settings visual interaction was not verified because Computer Use was stopped.
 Installer SHA-256: 9E46BE231EB71C7C69C00B462363AC33131648BA2378D042D9597A60C54C5ADF.
-Public v0.1.9 release is pending.
+Public v0.1.9 release verified; Actions run 41140847163 succeeded, and installer, blockmap, and latest.yml are uploaded.
 Last updated: 2026-10-31 (Asia/Karachi)
 Repository: D:\HELIX FINAL
 GitHub: https://github.com/dxpdeagle/helix-drive
-Current branch: main. Latest app tag v0.1.8; v0.1.9 settings/startup changes are pending public release.
+Current branch: main. Latest application tag/commit: v0.1.9 / 9b440fb (status documentation follows).
 Current source package version: 0.1.9
-Latest verified public release/tag: v0.1.8
-https://github.com/dxpdeagle/helix-drive/releases/tag/v0.1.8
+Latest verified public release/tag: v0.1.9
+https://github.com/dxpdeagle/helix-drive/releases/tag/v0.1.9
 
 ================================================================================
 ACTIVE TASK TRACKER
 ================================================================================
 MULTI-DRIVE / DRIVES-FIRST / CUSTOM DRIVE NAMES: PROCESSING
-UI REFINEMENT / STORAGE TREE / HELIX PALETTE: PROCESSING`nSETTINGS COMPACT COLUMNS / OPTIONAL WS PEER STARTUP FIX V0.1.9: PROCESSING (installer built; release pending)
+UI REFINEMENT / STORAGE TREE / HELIX PALETTE: PROCESSING`r`nSETTINGS COMPACT COLUMNS / OPTIONAL WS PEER STARTUP FIX V0.1.9: DONE (published 2026-10-31; run 41140847163 passed; public assets verified; live visual inspection pending)
 ALL-SCREEN HELIX THEME / USER LOGO LAYOUT / 0.1.7 RELEASE: DONE
 (completed 2026-10-31; source checks, Windows package/workflow, public assets verified)
 INVITE JOIN / APPROVAL / QR PAGE LAYOUT: DONE
