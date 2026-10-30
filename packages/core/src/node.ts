@@ -267,6 +267,34 @@ export class HelixNode extends EventEmitter implements DriveBackend {
       }
     }
 
+    if (token.rendezvous && this.rendezvous) {
+      try {
+        await this.rendezvous.waitConnected();
+        const socket = await this.rendezvous.openRelay(token.inviter);
+        const peer = await adoptSocket(socket, this.handshakeOptions(), 'initiator', 'relay', token.rendezvous);
+        this.adoptPeer(peer);
+        const reply = await peer.request({
+          m: 'join.request',
+          invite: params.invite,
+          displayName: params.displayName,
+          signingPublicKey: this.identity.publicKey,
+        });
+        const body = reply.body as { m: string; message?: string; reason?: string };
+        if (body.m === 'join.accepted') {
+          this.profile.group.joinPending = false;
+          await this.opts.profileStore.save(this.profile);
+          await this.publishStorageState();
+          return { status: 'joined', message: 'You are in. Files will start appearing shortly.' };
+        }
+        if (body.m === 'join.pending') {
+          return { status: 'pending', message: body.message ?? 'Your request was sent. An admin needs to approve it before the drive appears.' };
+        }
+        if (body.m === 'join.rejected') errors.push(body.reason ?? 'the group declined the request');
+      } catch (err) {
+        errors.push(`relay: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
     throw new Error(
       errors.length
         ? `Could not reach anyone in the group. ${errors.join('; ')}`
@@ -796,15 +824,21 @@ export class HelixNode extends EventEmitter implements DriveBackend {
     this.rendezvous.on('peers', (records: Array<{ deviceId: DeviceId; addresses: string[] }>) => {
       for (const record of records) {
         if (record.deviceId === this.identity.deviceId) continue;
+        if (!this.current.members.has(record.deviceId)) continue;
         if (this.peers.get(record.deviceId)?.isOpen) continue;
         void this.connectVia(record);
       }
     });
     this.rendezvous.on('incoming', (message: { from: DeviceId; session: string }) => {
+      // An unapproved device can only proceed to the join.request handler,
+      // which verifies the signed invite before exposing or changing group data.
       void this.acceptRelay(message);
     });
     this.rendezvous.on('offline', (reason: string) => {
       this.emit('notice', { level: 'info', message: `Rendezvous service unreachable: ${reason}` });
+    });
+    this.rendezvous.on('serviceError', (error: Error) => {
+      this.emit('notice', { level: 'info', message: `Rendezvous relay: ${error.message}` });
     });
     void this.rendezvous.start();
   }

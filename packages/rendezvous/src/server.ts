@@ -1,25 +1,27 @@
 import * as net from 'node:net';
+import * as http from 'node:http';
+import { WebSocketServer, WebSocket } from 'ws';
+import { Duplex } from 'node:stream';
 import { deviceIdFromPublicKey, verifyObject, type DeviceId, takeFrame, writeFrame } from '@helix/core';
 
 type Registration = {
   op: 'register'; groupHash: string; deviceId: DeviceId; signingPublicKey: string;
   displayName: string; addresses: string[]; ts: number; sig: string;
 };
-type Member = Registration & { socket: net.Socket };
-type Pending = { from: DeviceId; to: DeviceId; groupHash: string; expires: number; opener?: net.Socket };
+type Member = Registration & { socket: Duplex };
+type Pending = { from: DeviceId; to: DeviceId; groupHash: string; expires: number; opener?: Duplex };
 
 const host = process.env.HELIX_RENDEZVOUS_HOST ?? '0.0.0.0';
 const port = Number(process.env.HELIX_RENDEZVOUS_PORT ?? 49495);
 const groups = new Map<string, Map<DeviceId, Member>>();
 const sessions = new Map<string, Pending>();
 
-const server = net.createServer({ noDelay: true }, (socket) => {
-  socket.setTimeout(30_000);
+function attachSocket(socket: Duplex, setTimeoutFn?: (ms: number) => void): void {
+  setTimeoutFn?.(30_000);
   let buffer: Buffer = Buffer.alloc(0);
   let member: Member | undefined;
   let relayMode = false;
 
-  socket.on('timeout', () => socket.destroy());
   socket.on('error', () => undefined);
   socket.on('close', () => {
     if (!member) return;
@@ -30,7 +32,7 @@ const server = net.createServer({ noDelay: true }, (socket) => {
       broadcast(member.groupHash);
     }
   });
-  socket.on('data', (chunk) => {
+  socket.on('data', (chunk: Buffer) => {
     if (relayMode) return;
     buffer = Buffer.concat([buffer, chunk]);
     if (buffer.length > 2 * 1024 * 1024) return socket.destroy();
@@ -43,14 +45,17 @@ const server = net.createServer({ noDelay: true }, (socket) => {
         if (!member) {
           if (msg.op === 'open' || msg.op === 'accept') {
             relayMode = true;
-            socket.setTimeout(0);
+            setTimeoutFn?.(0);
             attachRelay(socket, msg);
             return;
           }
           member = register(socket, msg);
           if (!member) return;
+          setTimeoutFn?.(0);
         } else if (msg.op === 'connect') {
           introduce(member, msg);
+        } else if (msg.op === 'ping') {
+          writeFrame(socket, { op: 'pong' });
         } else {
           reject(socket, 'unsupported control message');
           return;
@@ -60,12 +65,69 @@ const server = net.createServer({ noDelay: true }, (socket) => {
       reject(socket, 'invalid protocol frame');
     }
   });
-});
+}
 
-server.listen(port, host, () => console.log(`Helix rendezvous listening on ${host}:${port}`));
-server.on('error', (error) => { console.error('[rendezvous]', error); process.exitCode = 1; });
+const websocketMode = process.env.HELIX_RENDEZVOUS_MODE === 'websocket';
+const server = websocketMode
+  ? createWebSocketServer()
+  : net.createServer({ noDelay: true }, (socket) => attachSocket(socket, (ms) => socket.setTimeout(ms)));
 
-function register(socket: net.Socket, raw: Record<string, unknown>): Member | undefined {
+if (!websocketMode) {
+  const tcpServer = server as net.Server;
+  tcpServer.listen(port, host, () => console.log(`Helix rendezvous listening on ${host}:${port}`));
+  tcpServer.on('error', (error) => { console.error('[rendezvous]', error); process.exitCode = 1; });
+}
+
+function createWebSocketServer(): http.Server {
+  const httpServer = http.createServer((request, response) => {
+    if (request.url === '/healthz') {
+      response.writeHead(200, { 'content-type': 'text/plain' }).end('ok');
+      return;
+    }
+    response.writeHead(404).end('not found');
+  });
+  const wsServer = new WebSocketServer({ server: httpServer, path: '/relay', maxPayload: 20 * 1024 * 1024, perMessageDeflate: false });
+  wsServer.on('connection', (ws) => attachSocket(new WebSocketDuplex(ws)));
+  httpServer.listen(Number(process.env.PORT ?? port), '0.0.0.0', () => {
+    console.log(`Helix WebSocket rendezvous listening on port ${process.env.PORT ?? port}`);
+  });
+  httpServer.on('error', (error) => { console.error('[rendezvous]', error); process.exitCode = 1; });
+  return httpServer;
+}
+
+class WebSocketDuplex extends Duplex {
+  constructor(private readonly ws: WebSocket) {
+    super({ allowHalfOpen: false });
+    ws.on('message', (data, isBinary) => {
+      if (!isBinary) return this.destroy(new Error('text WebSocket frames are not supported'));
+      const chunk = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
+      this.push(chunk);
+    });
+    ws.on('close', () => this.push(null));
+    ws.on('error', (error) => this.destroy(error));
+  }
+
+  override _read(): void {
+    // ws buffers complete messages until the downstream stream reads them.
+  }
+
+  override _write(chunk: Buffer, _encoding: BufferEncoding, callback: (error?: Error | null) => void): void {
+    if (this.ws.readyState !== WebSocket.OPEN) return callback(new Error('WebSocket is closed'));
+    this.ws.send(chunk, { binary: true }, callback);
+  }
+
+  override _final(callback: (error?: Error | null) => void): void {
+    this.ws.close();
+    callback();
+  }
+
+  override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
+    if (this.ws.readyState !== WebSocket.CLOSED) this.ws.terminate();
+    callback(error);
+  }
+}
+
+function register(socket: Duplex, raw: Record<string, unknown>): Member | undefined {
   const { sig, ...payload } = raw as Registration;
   const p = payload as Registration;
   if (p.op !== 'register' || typeof sig !== 'string' || typeof p.groupHash !== 'string' ||
@@ -85,7 +147,8 @@ function register(socket: net.Socket, raw: Record<string, unknown>): Member | un
   if (old && old.socket !== socket) old.socket.destroy();
   const current = { ...p, sig, socket };
   group.set(p.deviceId, current);
-  socket.setTimeout(0);
+  // The HTTP WebSocket hosting path has no socket idle timeout. The optional
+  // native TCP path applies its own idle timeout in attachSocket.
   writeFrame(socket, { op: 'registered', peers: peerList(group, p.deviceId) });
   broadcast(p.groupHash);
   return current;
@@ -112,7 +175,7 @@ function introduce(member: Member, raw: Record<string, unknown>): void {
   timer.unref();
 }
 
-function attachRelay(socket: net.Socket, msg: Record<string, unknown>): void {
+function attachRelay(socket: Duplex, msg: Record<string, unknown>): void {
   const session = msg.session;
   const deviceId = msg.deviceId as DeviceId;
   const pending = typeof session === 'string' ? sessions.get(session) : undefined;
@@ -127,8 +190,6 @@ function attachRelay(socket: net.Socket, msg: Record<string, unknown>): void {
   const opener = pending.opener;
   if (!opener) return reject(socket, 'relay opener has not connected yet');
   sessions.delete(session as string);
-  opener.setTimeout(0);
-  socket.setTimeout(0);
   writeFrame(opener, { op: 'paired' });
   writeFrame(socket, { op: 'paired' });
   opener.pipe(socket);
@@ -143,7 +204,7 @@ function broadcast(groupHash: string): void {
   if (!group) return;
   for (const member of group.values()) writeFrame(member.socket, { op: 'peers', peers: peerList(group, member.deviceId) });
 }
-function reject(socket: net.Socket, reason: string): void {
+function reject(socket: Duplex, reason: string): void {
   if (!socket.destroyed) {
     try { writeFrame(socket, { op: 'error', reason }); } catch { /* socket is closing */ }
     socket.end();

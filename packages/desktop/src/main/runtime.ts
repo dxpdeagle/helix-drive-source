@@ -278,8 +278,8 @@ export class HelixRuntime {
 
   async createGroup(params: CreateGroupParams): Promise<void> {
     const rendezvous = params.rendezvous?.trim() || undefined;
-    if (rendezvous && !/^[\w.\-]+(:\d{2,5})?$/.test(rendezvous)) {
-      throw new Error('The rendezvous address looks wrong. Use "host" or "host:port".');
+    if (rendezvous && !isValidRendezvousAddress(rendezvous)) {
+      throw new Error('Use a TCP host:port or a secure relay URL such as wss://example.onrender.com/relay.');
     }
     if (params.groupName.trim().length < 2) throw new Error('Give the group a name.');
     if (params.displayName.trim().length < 2) throw new Error('Give yourself a name.');
@@ -832,6 +832,9 @@ export class HelixRuntime {
     }
     if (patch.rendezvous !== undefined) {
       const value = patch.rendezvous.trim();
+      if (value && !isValidRendezvousAddress(value)) {
+        throw new Error('Use a TCP host:port or a secure relay URL such as wss://example.onrender.com/relay.');
+      }
       group.rendezvous = value.length > 0 ? value : undefined;
     }
     await this.profileStore!.save(node.profile);
@@ -1191,5 +1194,16 @@ export class HelixRuntime {
   /** Wipe streamed-out temp files; safe to call on quit only. */
   async cleanupTemp(): Promise<void> {
     await fs.rm(this.tempDir, { force: true, recursive: true }).catch(() => undefined);
+  }
+}
+
+function isValidRendezvousAddress(value: string): boolean {
+  if (/^[\w.\-]+(:\d{2,5})?$/.test(value)) return true;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'wss:' && !!url.hostname && url.pathname === '/relay' &&
+      !url.username && !url.password && !url.search && !url.hash;
+  } catch {
+    return false;
   }
 }

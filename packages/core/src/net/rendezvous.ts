@@ -1,8 +1,8 @@
 import { EventEmitter } from 'node:events';
-import type * as net from 'node:net';
+import type { Duplex } from 'node:stream';
 import { randomBytes } from 'node:crypto';
 import { signObject } from '../crypto/identity';
-import { connect, splitAddress } from './transport';
+import { connectRendezvous } from './transport';
 import { hashedGroupId } from './discovery';
 import type { DeviceId } from '../types';
 
@@ -34,7 +34,7 @@ export interface RendezvousPeerRecord {
 }
 
 export interface RendezvousOptions {
-  url: string; // host:port
+  url: string; // host:port or wss://host/relay
   groupId: string;
   deviceId: DeviceId;
   signingPublicKey: string;
@@ -49,13 +49,15 @@ type ControlMessage =
   | { op: 'peers'; peers: RendezvousPeerRecord[] }
   | { op: 'connecting'; session: string }
   | { op: 'incoming'; from: DeviceId; session: string }
-  | { op: 'error'; reason: string };
+  | { op: 'error'; reason: string }
+  | { op: 'pong' };
 
 export class RendezvousClient extends EventEmitter {
-  private socket?: net.Socket;
+  private socket?: Duplex;
   private buffer: Buffer = Buffer.alloc(0);
   private retry?: NodeJS.Timeout;
   private stopped = false;
+  private heartbeat?: NodeJS.Timeout;
   private connectWaiters = new Map<string, { resolve: () => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
   peers: RendezvousPeerRecord[] = [];
   connected = false;
@@ -73,6 +75,8 @@ export class RendezvousClient extends EventEmitter {
     this.stopped = true;
     if (this.retry) clearTimeout(this.retry);
     this.retry = undefined;
+    if (this.heartbeat) clearInterval(this.heartbeat);
+    this.heartbeat = undefined;
     this.socket?.destroy();
     this.socket = undefined;
     this.connected = false;
@@ -82,7 +86,21 @@ export class RendezvousClient extends EventEmitter {
    * Ask the service to introduce us to `target`. Resolves with a socket that is
    * piped to that peer; the caller then runs the normal secure handshake over it.
    */
-  async openRelay(target: DeviceId): Promise<net.Socket> {
+  async waitConnected(timeoutMs = 120_000): Promise<void> {
+    if (this.connected) return;
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => { cleanup(); reject(new Error('rendezvous relay is still unavailable')); }, timeoutMs);
+      const onConnected = () => { cleanup(); resolve(); };
+      const cleanup = () => {
+        clearTimeout(timer);
+        this.off('connected', onConnected);
+      };
+      this.on('connected', onConnected);
+      if (this.connected) onConnected();
+    });
+  }
+
+  async openRelay(target: DeviceId): Promise<Duplex> {
     if (!this.socket || !this.connected) throw new Error('not connected to the rendezvous service');
     const session = randomBytes(16).toString('hex');
     await new Promise<void>((resolve, reject) => {
@@ -93,27 +111,24 @@ export class RendezvousClient extends EventEmitter {
       this.connectWaiters.set(session, { resolve, reject, timer });
       this.send({ op: 'connect', target, session });
     });
-    const { host, port } = splitAddress(this.opts.url);
-    const socket = await connect(host, port, 15_000);
+    const socket = await connectRendezvous(this.opts.url, 15_000);
     writeFrame(socket, { op: 'open', session, deviceId: this.opts.deviceId });
     await waitForAck(socket);
     return socket;
   }
 
   /** Accept an inbound relay introduction. */
-  async acceptRelay(session: string): Promise<net.Socket> {
-    const { host, port } = splitAddress(this.opts.url);
-    const socket = await connect(host, port, 15_000);
+  async acceptRelay(session: string): Promise<Duplex> {
+    const socket = await connectRendezvous(this.opts.url, 15_000);
     writeFrame(socket, { op: 'accept', session, deviceId: this.opts.deviceId });
     await waitForAck(socket);
     return socket;
   }
 
   private async openControl(): Promise<void> {
-    const { host, port } = splitAddress(this.opts.url);
-    let socket: net.Socket;
+    let socket: Duplex;
     try {
-      socket = await connect(host, port, 15_000);
+      socket = await connectRendezvous(this.opts.url, 15_000);
     } catch (err) {
       this.emit('offline', String(err));
       this.scheduleRetry();
@@ -145,6 +160,8 @@ export class RendezvousClient extends EventEmitter {
     socket.on('error', (err) => this.emit('offline', String(err)));
     socket.on('close', () => {
       this.connected = false;
+      if (this.heartbeat) clearInterval(this.heartbeat);
+      this.heartbeat = undefined;
       this.emit('disconnected');
       this.scheduleRetry();
     });
@@ -154,6 +171,9 @@ export class RendezvousClient extends EventEmitter {
     switch (message.op) {
       case 'registered':
         this.connected = true;
+        if (this.heartbeat) clearInterval(this.heartbeat);
+        this.heartbeat = setInterval(() => this.send({ op: 'ping' }), 60_000);
+        this.heartbeat.unref();
         this.peers = message.peers;
         this.emit('connected', message.peers);
         break;
@@ -179,7 +199,9 @@ export class RendezvousClient extends EventEmitter {
           this.connectWaiters.delete(session);
           waiter.reject(new Error(message.reason));
         }
-        this.emit('error', new Error(message.reason));
+        this.emit('serviceError', new Error(message.reason));
+        break;
+      case 'pong':
         break;
     }
   }
@@ -197,7 +219,7 @@ export class RendezvousClient extends EventEmitter {
   }
 }
 
-export function writeFrame(socket: net.Socket, message: unknown): void {
+export function writeFrame(socket: Duplex, message: unknown): void {
   const body = Buffer.from(JSON.stringify(message), 'utf8');
   const head = Buffer.alloc(4);
   head.writeUInt32BE(body.length, 0);
@@ -215,7 +237,7 @@ export function takeFrame(
   return { message, rest: buffer.subarray(4 + len) };
 }
 
-function waitForAck(socket: net.Socket): Promise<void> {
+function waitForAck(socket: Duplex): Promise<void> {
   return new Promise((resolve, reject) => {
     let buffer: Buffer = Buffer.alloc(0);
     const timer = setTimeout(() => {

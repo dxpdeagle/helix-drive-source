@@ -574,7 +574,7 @@ function ConnectionCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactE
 
   const save = async () => {
     if (rendezvous.trim() && !validRendezvousAddress(rendezvous)) {
-      store.toast('error', 'Enter a rendezvous address as host:port, for example relay.example.net:49495.');
+      store.toast('error', 'Enter host:port or a secure WebSocket URL ending in /relay.');
       return;
     }
     const portNumber = Number(port.trim() || 0);
@@ -631,13 +631,13 @@ function ConnectionCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactE
       <div className="settings-row">
         <div style={{ maxWidth: 430 }}>
           <div className="name">Rendezvous/relay server (optional)</div>
-          <div className="desc">Enter host:port for a compatible Helix TCP service. All members need the same reachable service; this checkout does not include its server.</div>
+          <div className="desc">Enter a TCP host:port or secure WebSocket URL ending in /relay. All group PCs need the same reachable relay.</div>
         </div>
         <input
           className="input"
           style={{ width: 240 }}
           value={rendezvous}
-          placeholder="relay.example.net:49495"
+          placeholder="wss://helix-relay.onrender.com/relay"
           onChange={(e) => setRendezvous(e.target.value)}
         />
       </div>
@@ -742,6 +742,8 @@ function GroupCard({ snapshot }: { snapshot: GroupSnapshot }): React.ReactElemen
 }
 
 function validRendezvousAddress(value: string): boolean {
+  const trimmed = value.trim();
+  if (/^wss:\/\/[a-z0-9.-]+(?::\d{1,5})?\/relay$/i.test(trimmed)) return true;
   const match = /^(\[[0-9a-f:.]+\]|[a-z0-9.-]+):(\d{1,5})$/i.exec(value.trim());
   if (!match) return false;
   const port = Number(match[2]);

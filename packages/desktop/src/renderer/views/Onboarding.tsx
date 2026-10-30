@@ -181,6 +181,8 @@ function VolumePicker({ value, onChange }: { value: string; onChange: (root: str
 }
 
 function validRendezvousAddress(value: string): boolean {
+  const trimmed = value.trim();
+  if (/^wss:\/\/[a-z0-9.-]+(?::\d{1,5})?\/relay$/i.test(trimmed)) return true;
   const match = /^(\[[0-9a-f:.]+\]|[a-z0-9.-]+):(\d{1,5})$/i.exec(value.trim());
   if (!match) return false;
   const port = Number(match[2]);
@@ -207,7 +209,7 @@ function CreateForm({ onBack }: { onBack: () => void }): React.ReactElement {
     const problem = groupName.trim().length < 2
       ? 'Name the group.'
       : validateBasics(basics) ?? (rendezvous.trim() && !validRendezvousAddress(rendezvous)
-        ? 'Enter the rendezvous address as host:port, for example relay.example.net:49495.'
+        ? 'Enter host:port or a secure WebSocket URL ending in /relay, for example wss://helix-relay.onrender.com/relay.'
         : null);
     if (problem) {
       setError(problem);
@@ -254,12 +256,12 @@ function CreateForm({ onBack }: { onBack: () => void }): React.ReactElement {
           <div style={{ marginTop: 8 }}>
             <Field
               label="Rendezvous server (optional)"
-              hint="host:port for a compatible Helix TCP relay. This project includes the client but not the relay server; leave empty for LAN-only."
+              hint="Enter a TCP host:port or hosted relay URL ending in /relay. The same relay must be set on all group PCs."
             >
               <input
                 className="input"
                 value={rendezvous}
-                placeholder="relay.example.net:49495"
+                placeholder="wss://helix-relay.onrender.com/relay"
                 onChange={(e) => setRendezvous(e.target.value)}
               />
             </Field>

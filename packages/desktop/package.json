@@ -1,6 +1,6 @@
 {
   "name": "@helix/desktop",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "description": "Helix Drive desktop app for Windows - onboarding, dashboard, file browser and storage controls.",
   "main": "out/main/index.js",

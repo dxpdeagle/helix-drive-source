@@ -10,7 +10,7 @@ Download the latest `Helix-Setup-*.exe` from [GitHub Releases](https://github.co
 
 1. On the admin PC, open **Invite friends** and create an invite. Share the QR image or copy the invite code privately.
 2. On the friend's PC, install Helix, choose **Join with an invite**, paste the code, choose their own storage folder and contribution, then submit the request.
-3. Keep the admin PC online and reachable. On its Dashboard, open **Members** and choose **Approve** or **Decline** for the request.
+3. Keep the admin PC and its relay connection online. On its Dashboard, open **Members** and choose **Approve** or **Decline** for the request.
 
 Invites are access credentials, so do not post their QR or code publicly. Across different networks, the group also needs a reachable peer or the same public relay address configured on both PCs.
 
@@ -20,7 +20,9 @@ Use **Check for updates** in the top bar. Helix checks public GitHub Releases, d
 
 ## LAN and internet sharing
 
-LAN discovery is built in. Internet sharing needs a reachable peer or a public TCP rendezvous relay. The relay service source and setup notes are in [`docs/network-sharing.md`](docs/network-sharing.md); adding a relay address in the app alone does not host one.
+LAN discovery is built in. Internet sharing needs a reachable peer or the public WebSocket relay described in [`docs/network-sharing.md`](docs/network-sharing.md). The relay must be deployed and configured before creating an invite for a friend outside your network.
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/dxpdeagle/helix-drive)
 
 ## Build from source
 

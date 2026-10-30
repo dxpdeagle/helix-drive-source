@@ -2,7 +2,7 @@
   "name": "@helix/rendezvous",
   "version": "0.1.0",
   "private": true,
-  "description": "Optional TCP rendezvous and encrypted-byte relay for Helix groups.",
+  "description": "Optional TCP or WebSocket rendezvous and encrypted-byte relay for Helix groups.",
   "main": "dist/server.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -10,10 +10,12 @@
     "start": "node dist/server.js"
   },
   "dependencies": {
-    "@helix/core": "0.1.0"
+    "@helix/core": "0.1.0",
+    "ws": "^8.22.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "@types/ws": "^8.18.2",
     "typescript": "^5.7.2"
   }
 }

@@ -1,5 +1,7 @@
 import * as net from 'node:net';
 import { EventEmitter } from 'node:events';
+import { Duplex } from 'node:stream';
+import WebSocket from 'ws';
 import { SecureChannel, HandshakeOptions } from '../crypto/channel';
 import { PeerSession } from './peer';
 
@@ -91,7 +93,7 @@ export async function dialPeer(
 
 /** Wrap an already-connected stream (for example a relayed socket). */
 export async function adoptSocket(
-  socket: net.Socket,
+  socket: Duplex,
   opts: HandshakeOptions,
   role: 'initiator' | 'responder',
   via: 'lan' | 'direct' | 'relay',
@@ -99,6 +101,75 @@ export async function adoptSocket(
 ): Promise<PeerSession> {
   const channel = await SecureChannel.open(socket, opts, role);
   return new PeerSession(channel, { via, address });
+}
+
+/** Open a TCP rendezvous stream or a WebSocket stream for hosted relays. */
+export async function connectRendezvous(address: string, timeoutMs = 15_000): Promise<Duplex> {
+  if (!/^wss?:\/\//i.test(address)) {
+    const { host, port } = splitAddress(address);
+    return connect(host, port, timeoutMs);
+  }
+
+  const ws = new WebSocket(address, { perMessageDeflate: false, maxPayload: 20 * 1024 * 1024 });
+  ws.binaryType = 'nodebuffer';
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      ws.terminate();
+      reject(new Error('timed out connecting to the rendezvous WebSocket'));
+    }, timeoutMs);
+    const cleanup = () => {
+      clearTimeout(timer);
+      ws.off('error', onError);
+    };
+    const onError = (error: Error) => {
+      cleanup();
+      reject(error);
+    };
+    ws.once('error', onError);
+    ws.once('open', () => {
+      cleanup();
+      resolve(new WebSocketDuplex(ws));
+    });
+  });
+}
+
+/** Presents binary WebSocket messages as a byte stream for the existing protocol. */
+class WebSocketDuplex extends Duplex {
+  private wasClosed = false;
+
+  constructor(private readonly ws: WebSocket) {
+    super({ allowHalfOpen: false });
+    ws.on('message', (data, isBinary) => {
+      if (!isBinary) return this.destroy(new Error('relay sent a non-binary WebSocket message'));
+      const chunk = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
+      this.push(chunk);
+    });
+    ws.on('close', () => {
+      this.wasClosed = true;
+      this.push(null);
+    });
+    ws.on('error', (error) => this.destroy(error));
+  }
+
+  override _read(): void {
+    // WebSocket messages are already buffered by ws; Duplex's own readable
+    // high-water mark keeps the protocol parser from consuming too quickly.
+  }
+
+  override _write(chunk: Buffer, _encoding: BufferEncoding, callback: (error?: Error | null) => void): void {
+    if (this.ws.readyState !== WebSocket.OPEN) return callback(new Error('relay WebSocket is not open'));
+    this.ws.send(chunk, { binary: true }, callback);
+  }
+
+  override _final(callback: (error?: Error | null) => void): void {
+    this.ws.close();
+    callback();
+  }
+
+  override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
+    if (!this.wasClosed && this.ws.readyState !== WebSocket.CLOSED) this.ws.terminate();
+    callback(error);
+  }
 }
 
 export function connect(host: string, port: number, timeoutMs = 10_000): Promise<net.Socket> {
