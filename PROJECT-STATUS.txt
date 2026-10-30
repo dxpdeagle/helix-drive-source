@@ -493,31 +493,35 @@ the prior preliminary candidate folder was also left untouched. Neither
 installer has been run. The installer is unsigned because no code-signing
 certificate is configured.
 
-Public v0.1.7 release is pending: next, commit only tracked HELIX source/status
-changes (exclude untracked release-0.1.5/ and release-0.1.6/ artifact folders),
-push the verified v0.1.7 tag to run the existing release workflow, and verify
-the public release assets. UI visual runtime, updater download/install,
-Explorer mount/enumeration, and migration restart remain unverified. Keep this
-task PROCESSING until publication and asset verification succeed; keep the
-separate multi-drive task PROCESSING until its outstanding runtime checks pass.
+Public v0.1.7 release was published at
+https://github.com/dxpdeagle/helix-drive/releases/tag/v0.1.7. GitHub Actions run
+41136761934 completed successfully (2m15s); gh release view confirmed the
+release is public, not draft/prerelease, and contains Helix-Setup-0.1.7.exe,
+Helix-Setup-0.1.7.exe.blockmap, and latest.yml. The UI/theme/logo/release task
+is DONE based on the source checks, local package, successful Windows workflow,
+and verified public assets. UI visual runtime, installer/UAC execution,
+updater download/install, Explorer mount/enumeration, and migration restart
+remain unverified. Keep the separate multi-drive and prior UI-runtime tracker
+items PROCESSING until their outstanding runtime checks pass.
 
 ================================================================================
 
 Last updated: 2026-10-31 (Asia/Karachi)
 Repository: D:\HELIX FINAL
 GitHub: https://github.com/dxpdeagle/helix-drive
-Current branch/HEAD: main / c7da507 (this session's source changes are uncommitted)
+Current branch: main. Release source commit/tag: 85acd27 / v0.1.7 (this
+documentation-only completion update follows the published tag).
 Current source package version: 0.1.7
-Latest verified public release/tag: v0.1.6. v0.1.7 installer artifacts are
-prepared locally; public publication and asset verification are pending.
+Latest verified public release/tag: v0.1.7
+https://github.com/dxpdeagle/helix-drive/releases/tag/v0.1.7
 
 ================================================================================
 ACTIVE TASK TRACKER
 ================================================================================
 MULTI-DRIVE / DRIVES-FIRST / CUSTOM DRIVE NAMES: PROCESSING
 UI REFINEMENT / STORAGE TREE / HELIX PALETTE: PROCESSING
-ALL-SCREEN HELIX THEME / USER LOGO LAYOUT / 0.1.7 RELEASE: PROCESSING
-(started 2026-10-31; code/checks/package pass, publication still pending)
+ALL-SCREEN HELIX THEME / USER LOGO LAYOUT / 0.1.7 RELEASE: DONE
+(completed 2026-10-31; source checks, Windows package/workflow, public assets verified)
 User request: unlimited drive entries (no artificial software count cap),
 user-chosen drive names, optional invitations, shared finite storage budget,
 and a Drives-first app flow. Work started 2026-10-31.
