@@ -20,6 +20,22 @@ jobs:
       - run: npm ci
       - run: npm run vendor
       - run: npm run build
-      - run: npm run dist -w @helix/desktop -- --publish always
+      - run: npm run dist -w @helix/desktop -- --publish never
+      - name: Publish release with updater files
+        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag.Substring(1)
+          $installer = "release/Helix-Setup-$version.exe"
+          $blockmap = "$installer.blockmap"
+
+          gh release create $tag --repo dxpdeagle/helix-drive --draft --title "Helix $version" --notes "Windows desktop release for Helix."
+          if ($LASTEXITCODE -ne 0) { throw "Could not create draft GitHub release $tag." }
+
+          gh release upload $tag $installer $blockmap release/latest.yml --repo dxpdeagle/helix-drive
+          if ($LASTEXITCODE -ne 0) { throw "Could not upload every updater asset for $tag." }
+
+          gh release edit $tag --repo dxpdeagle/helix-drive --draft=false
+          if ($LASTEXITCODE -ne 0) { throw "Could not publish GitHub release $tag." }
