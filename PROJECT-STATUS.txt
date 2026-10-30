@@ -516,10 +516,7 @@ invite API; non-admins still can join but see a truthful permission state for
 approvals and QR creation. The layout collapses to one column on narrow screens.
 Changed: packages/desktop/src/renderer/views/Dashboard.tsx and
 packages/desktop/src/renderer/styles.css. `npm run typecheck`, `npm run build`,
-and `git diff --check` passed. No tests were added or run because this was a
-renderer-only change. The Electron screen was not opened for visual interaction
-testing, and no new release was published; the published v0.1.7 does not include
-this later local invite-page change.
+git diff --check passed during the initial renderer-only pass; later full workspace typecheck/build, core 17/17 and WebDAV 9/9 tests, rendezvous build, and the v0.1.8 release workflow all passed. The public v0.1.8 installer, blockmap, and latest.yml were verified. Electron visual interaction testing remains pending.
 
 ================================================================================
 
