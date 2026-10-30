@@ -109,6 +109,9 @@ function eventTargetFor(wm: WindowManager): WindowTarget {
 function maybeNotify(wm: WindowManager, event: HelixEvent): void {
   if (!runtime || wm.isFocused()) return;
   switch (event.type) {
+    case 'joinRequest':
+      runtime.showNotification('Helix', `${event.data.displayName} asked to join. Open Dashboard to approve or decline.`);
+      break;
     case 'alert':
       runtime.showNotification('Helix', event.data.message);
       break;

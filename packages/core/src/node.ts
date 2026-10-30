@@ -1145,12 +1145,6 @@ export class HelixNode extends EventEmitter implements DriveBackend {
       this.emit('joinRequest', record);
       this.emit('state');
 
-      // Admins may let their own invites admit members without a second step.
-      if (this.can('manage_members') && token.inviter === this.identity.deviceId) {
-        await this.approveJoin(record.deviceId, token.role);
-        return { body: { m: 'join.accepted', role: token.role, groupId: this.current.groupId } };
-      }
-
       return {
         body: {
           m: 'join.pending',

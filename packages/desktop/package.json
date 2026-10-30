@@ -1,6 +1,6 @@
 {
   "name": "@helix/desktop",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "Helix Drive desktop app for Windows - onboarding, dashboard, file browser and storage controls.",
   "main": "out/main/index.js",
@@ -15,6 +15,7 @@
     "@helix/core": "0.1.0",
     "@helix/webdav": "0.1.0",
     "electron-updater": "^6.8.11",
+    "qrcode.react": "^4.2.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
@@ -61,7 +62,9 @@
     "protocols": [
       {
         "name": "Helix invite",
-        "schemes": ["helix"]
+        "schemes": [
+          "helix"
+        ]
       }
     ],
     "nsis": {

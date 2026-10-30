@@ -26,7 +26,7 @@ export type HelixEvent =
   | { type: 'transfer'; data: LocalTransfer }
   | { type: 'notice'; data: { level: 'info' | 'warn' | 'error'; message: string } }
   | { type: 'alert'; data: { message: string } }
-  | { type: 'joinRequest' }
+  | { type: 'joinRequest'; data: { displayName: string } }
   | { type: 'conflict' }
   | { type: 'ready' }
   | { type: 'navigate'; route: string }

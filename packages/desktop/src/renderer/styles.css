@@ -1080,6 +1080,44 @@ textarea.input {
   overflow: auto;
 }
 
+.invite-share {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.invite-qr-card {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  padding: 10px;
+  color: var(--text-soft);
+  font-size: 11.5px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+}
+
+.invite-qr-card canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  padding: 8px;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.invite-share-details {
+  min-width: 0;
+}
+
+@media (max-width: 620px) {
+  .invite-share {
+    grid-template-columns: 1fr;
+  }
+}
+
 .search-input {
   width: 240px;
 }

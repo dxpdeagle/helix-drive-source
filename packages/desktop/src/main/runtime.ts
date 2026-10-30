@@ -208,7 +208,9 @@ export class HelixRuntime {
     const send = (event: HelixEvent) => this.target.send('ev', event);
     node.on('state', () => send({ type: 'state' }));
     node.on('peers', () => send({ type: 'peers' }));
-    node.on('joinRequest', () => send({ type: 'joinRequest' }));
+    node.on('joinRequest', (request) =>
+      send({ type: 'joinRequest', data: { displayName: request.displayName } }),
+    );
     node.on('conflict', () => send({ type: 'conflict' }));
     node.on('ready', () => send({ type: 'ready' }));
     node.on('notice', (data: { level: 'info' | 'warn'; message: string }) =>

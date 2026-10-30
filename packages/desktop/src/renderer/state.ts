@@ -152,9 +152,12 @@ class HelixStore {
     switch (event.type) {
       case 'state':
       case 'peers':
-      case 'joinRequest':
       case 'conflict':
       case 'ready':
+        void this.refresh();
+        break;
+      case 'joinRequest':
+        this.toast('info', `${event.data.displayName} asked to join. Review the request on Dashboard.`);
         void this.refresh();
         break;
       case 'transfer':

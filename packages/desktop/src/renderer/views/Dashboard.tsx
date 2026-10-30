@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { QRCodeCanvas } from 'qrcode.react';
 import type { GroupSnapshot, MemberView } from '../../shared/types';
 import { api, expect } from '../api';
 import { bytesText, parseSizeText, relativeText, dateTimeText } from '../format';
@@ -678,7 +679,7 @@ export function InvitePage({ snapshot }: { snapshot: GroupSnapshot }): React.Rea
       <section className="card">
         <h3 className="card-title">Invite friends</h3>
         <p className="muted">Create a signed, expiring invite code for the “{snapshot.group?.groupName ?? 'shared'}” drive. The person receiving it can verify the drive and inviting PC before joining.</p>
-        <Notice tone="warn">The invite code gives the drive details, but cross-internet joining still needs a reachable peer address or a public Helix rendezvous server. This build has the client only; no public relay server is included.</Notice>
+        <Notice tone="warn">Invites work when your PC can reach the member joining. Friends outside your LAN need a reachable peer or the same public relay address configured in group settings. Keep this PC online so you can review their request.</Notice>
       </section>
       <InviteModal onClose={() => store.navigate('dashboard')} />
     </div>
@@ -691,6 +692,7 @@ function InviteModal({ onClose }: { onClose: () => void }): React.ReactElement {
   const [code, setCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const qrRef = useRef<HTMLCanvasElement>(null);
 
   const create = async () => {
     setBusy(true);
@@ -716,20 +718,52 @@ function InviteModal({ onClose }: { onClose: () => void }): React.ReactElement {
     }
   };
 
+  const saveQr = () => {
+    const canvas = qrRef.current;
+    if (!canvas) return;
+    const link = document.createElement('a');
+    link.download = 'helix-invite.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  };
+
   return (
     <Modal
       title="Invite a member"
-      sub="Send the code over a channel you trust - it grants access to the shared drive."
+      sub="Share the QR or pasteable code privately. The recipient can request membership; you approve before they join."
       onClose={onClose}
+      wide
     >
       {code ? (
         <>
-          <div className="code-line">{code}</div>
+          <div className="invite-share">
+            <div className="invite-qr-card">
+              <QRCodeCanvas
+                ref={qrRef}
+                value={code}
+                size={220}
+                level="M"
+                marginSize={4}
+                title="Scan to get the Helix invite code"
+                bgColor="#ffffff"
+                fgColor="#111827"
+              />
+              <span>Scan with a phone camera</span>
+            </div>
+            <div className="invite-share-details">
+              <Notice tone="warn">Treat this like a password: anyone holding it can request access to your drive.</Notice>
+              <Field label="Invite code — paste this in Helix on the friend's PC">
+                <div className="code-line">{code}</div>
+              </Field>
+              <p className="muted">Friend's steps: install Helix → Join with an invite → paste this code → choose their own storage. You will see their request on Dashboard.</p>
+            </div>
+          </div>
           <div className="actions">
             <Button onClick={() => void copy()}>
               {copied ? <IconCheck size={13} /> : null}
               {copied ? 'Copied' : 'Copy code'}
             </Button>
+            <Button onClick={saveQr}>Save QR image</Button>
             <Button variant="primary" onClick={onClose}>
               Done
             </Button>
