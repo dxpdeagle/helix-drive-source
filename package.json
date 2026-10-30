@@ -1,0 +1,31 @@
+{
+  "name": "helix-drive",
+  "version": "0.1.2",
+  "private": true,
+  "description": "Helix Drive - a group-owned shared Windows drive backed by storage contributed from members' own PCs.",
+  "workspaces": [
+    "packages/core",
+    "packages/webdav",
+    "packages/rendezvous",
+    "packages/desktop"
+  ],
+  "scripts": {
+    "build": "npm run build -w @helix/core && npm run build -w @helix/webdav && npm run build -w @helix/desktop",
+    "build:rendezvous": "npm run build -w @helix/rendezvous",
+    "build:core": "npm run build -w @helix/core",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "start": "npm run start -w @helix/desktop",
+    "dev": "npm run dev -w @helix/desktop",
+    "rendezvous": "npm run start -w @helix/rendezvous",
+    "test": "node --test --test-force-exit packages/core/dist/test/*.test.js",
+    "vendor": "node scripts/fetch-vendor.mjs",
+    "dist": "npm run build && npm run vendor && npm run dist -w @helix/desktop"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "allowScripts": {
+    "electron@33.4.11": true,
+    "esbuild@0.25.12": true
+  }
+}

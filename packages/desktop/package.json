@@ -1,0 +1,86 @@
+{
+  "name": "@helix/desktop",
+  "version": "0.1.2",
+  "private": true,
+  "description": "Helix Drive desktop app for Windows - onboarding, dashboard, file browser and storage controls.",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "start": "electron-vite dev",
+    "build": "electron-vite build",
+    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "dist": "electron-builder --win nsis"
+  },
+  "dependencies": {
+    "@helix/core": "0.1.0",
+    "@helix/webdav": "0.1.0",
+    "electron-updater": "^6.8.11",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.5.0",
+    "electron": "^33.2.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^3.1.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.3.5"
+  },
+  "author": "Helix",
+  "build": {
+    "appId": "com.helix.drive",
+    "productName": "Helix",
+    "directories": {
+      "output": "../../release",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/vendor",
+        "to": "vendor"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "src/renderer/assets/helix-drive.ico"
+    },
+    "protocols": [
+      {
+        "name": "Helix invite",
+        "schemes": ["helix"]
+      }
+    ],
+    "nsis": {
+      "oneClick": true,
+      "perMachine": true,
+      "allowElevation": true,
+      "runAfterFinish": true,
+      "include": "build/installer.nsh",
+      "shortcutName": "Helix",
+      "artifactName": "Helix-Setup-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "dxpdeagle",
+        "repo": "helix-drive",
+        "releaseType": "release"
+      }
+    ],
+    "electronVersion": "33.4.11"
+  }
+}
