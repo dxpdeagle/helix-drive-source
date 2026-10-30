@@ -1,6 +1,6 @@
 {
   "name": "helix-drive",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "private": true,
   "description": "Helix Drive - a group-owned shared Windows drive backed by storage contributed from members' own PCs.",
   "workspaces": [

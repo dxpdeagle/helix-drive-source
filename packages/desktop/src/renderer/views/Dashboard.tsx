@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { QRCodeCanvas } from 'qrcode.react';
-import type { GroupSnapshot, MemberView } from '../../shared/types';
+import type { GroupSnapshot, InvitePreview, MemberView, StorageVolume } from '../../shared/types';
 import { api, expect } from '../api';
 import { bytesText, parseSizeText, relativeText, dateTimeText } from '../format';
 import { store } from '../state';
@@ -665,20 +665,216 @@ function dateOf(ms: number): string {
 }
 
 export function InvitePage({ snapshot }: { snapshot: GroupSnapshot }): React.ReactElement {
-  if (!snapshot.self.capabilities.includes('manage_members')) {
-    return <div className="view"><Notice tone="warn">You do not have permission to invite members. Ask a group admin to create an invite.</Notice></div>;
-  }
+  const canManage = snapshot.self.capabilities.includes('manage_members');
+  const [invite, setInvite] = useState('');
+  const [volumes, setVolumes] = useState<StorageVolume[]>([]);
+  const [storageRoot, setStorageRoot] = useState('');
+  const [deviceName, setDeviceName] = useState(snapshot.self.displayName);
+  const [loadingSetup, setLoadingSetup] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<InvitePreview | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const [joinMessage, setJoinMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all([expect(api().listStorageVolumes()), expect(api().info())])
+      .then(([items, info]) => {
+        if (!active) return;
+        setVolumes(items);
+        if (items.length === 0) setJoinError('No local storage volume is available for this drive yet.');
+        const currentRoot = snapshot.group?.storageRoot?.match(/^[A-Za-z]:\\/)?.[0];
+        setStorageRoot(items.find((item) => item.root.toLowerCase() === currentRoot?.toLowerCase())?.root ?? items[0]?.root ?? '');
+        setDeviceName(info.deviceName || snapshot.self.displayName || 'My PC');
+      })
+      .catch((error) => {
+        if (active) setJoinError(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => { if (active) setLoadingSetup(false); });
+    return () => { active = false; };
+  }, [snapshot.group?.storageRoot, snapshot.self.displayName]);
+
+  useEffect(() => {
+    const code = invite.trim();
+    if (code.length < 36) {
+      setPreview(null);
+      setPreviewError(null);
+      return;
+    }
+    let active = true;
+    const timer = setTimeout(() => {
+      void expect(api().previewInvite(code)).then((result) => {
+        if (!active) return;
+        setPreview(result);
+        setPreviewError(null);
+      }).catch((error) => {
+        if (!active) return;
+        setPreview(null);
+        setPreviewError(error instanceof Error ? error.message : String(error));
+      });
+    }, 300);
+    return () => { active = false; clearTimeout(timer); };
+  }, [invite]);
+
+  const joinWithCode = async () => {
+    const code = invite.trim();
+    if (code.length < 8) { setJoinError('Paste a valid invite code first.'); return; }
+    if (!storageRoot) { setJoinError('Choose a local storage volume before joining.'); return; }
+    if (preview?.expired) { setJoinError('This invite has expired. Ask for a new code.'); return; }
+    setBusy(true);
+    setJoinError(null);
+    setJoinMessage(null);
+    try {
+      const result = await expect(api().joinGroup({
+        invite: code,
+        displayName: deviceName.trim() || snapshot.self.displayName || 'My PC',
+        storageRoot,
+        contributionBytes: 0,
+      }));
+      setJoinMessage(result.message);
+      await store.refresh();
+      if (result.status === 'joined') {
+        store.toast('success', result.message);
+        store.navigate('drives');
+      } else {
+        store.toast('info', result.message);
+      }
+    } catch (error) {
+      setJoinError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <div className="view">
-      <section className="card">
-        <h3 className="card-title">Invite friends</h3>
-        <p className="muted">Create a signed, expiring invite code for the “{snapshot.group?.groupName ?? 'shared'}” drive. The person receiving it can verify the drive and inviting PC before joining.</p>
-        <Notice tone="warn">Invites work when your PC can reach the member joining. Friends outside your LAN need a reachable peer or the same public relay address configured in group settings. Keep this PC online so you can review their request.</Notice>
+    <div className="view invite-page">
+      <section className="card invite-join-card">
+        <div className="invite-section-heading">
+          <div><h2>Join any drive</h2><p>Paste an invite code to preview the drive and request access.</p></div>
+          {preview ? <Badge tone={preview.expired ? 'warn' : 'accent'}>{preview.expired ? 'Expired invite' : 'Invite found'}</Badge> : null}
+        </div>
+        <div className="invite-code-row">
+          <input
+            className="input"
+            value={invite}
+            onChange={(event) => { setInvite(event.target.value); setJoinError(null); setJoinMessage(null); }}
+            onKeyDown={(event) => { if (event.key === 'Enter') void joinWithCode(); }}
+            placeholder="Paste the invite code for any HELIX drive"
+            aria-label="Drive invite code"
+            spellCheck={false}
+          />
+          <Button variant="primary" busy={busy} disabled={loadingSetup || !storageRoot || !!preview?.expired} onClick={() => void joinWithCode()}>
+            Join with code
+          </Button>
+        </div>
+        <div className="invite-join-options">
+          <Field label="Save this drive's local data on" hint="No space is contributed automatically. You can set a contribution after joining.">
+            <select className="input" value={storageRoot} onChange={(event) => setStorageRoot(event.target.value)} disabled={loadingSetup || volumes.length === 0}>
+              {volumes.map((volume) => <option key={volume.root} value={volume.root}>{volume.root} · {bytesText(volume.freeBytes)} free</option>)}
+            </select>
+          </Field>
+          {preview ? <div className="invite-preview"><strong>{preview.driveName}</strong><span>Invited by {preview.pcName} · {preview.role} access</span><span>{preview.expired ? 'This code has expired.' : `Expires ${new Date(preview.expiresAt).toLocaleString()}`}</span></div> : null}
+        </div>
+        {loadingSetup ? <p className="muted invite-inline-state">Checking local storage volumes…</p> : null}
+        {previewError ? <Notice tone="bad">Invite code: {previewError}</Notice> : null}
+        {joinError ? <Notice tone="bad">{joinError}</Notice> : null}
+        {joinMessage ? <Notice>{joinMessage}</Notice> : null}
       </section>
-      <InviteModal onClose={() => store.navigate('dashboard')} />
+
+      <div className="invite-lower-grid">
+        <section className="card invite-approval-card">
+          <h3 className="card-title"><IconUsers size={15} /> Approval requests <span className="aux">{snapshot.joinRequests.length} waiting</span></h3>
+          {!canManage ? (
+            <Notice tone="warn">Only a drive admin can approve or decline requests for “{snapshot.group?.groupName ?? 'this drive'}”.</Notice>
+          ) : snapshot.joinRequests.length > 0 ? (
+            <div className="invite-request-list">
+              {snapshot.joinRequests.map((request) => <JoinRequestRow key={request.deviceId} request={request} />)}
+            </div>
+          ) : (
+            <EmptyState icon={<IconCheck size={22} />} title="No requests waiting">
+              New join requests for {snapshot.group?.groupName ?? 'this drive'} will appear here for approval.
+            </EmptyState>
+          )}
+        </section>
+        <InviteQrPanel snapshot={snapshot} canManage={canManage} />
+      </div>
     </div>
   );
 }
+
+function InviteQrPanel({ snapshot, canManage }: { snapshot: GroupSnapshot; canManage: boolean }): React.ReactElement {
+  const [role, setRole] = useState<'admin' | 'editor' | 'viewer'>('editor');
+  const [ttl, setTtl] = useState(24 * 7);
+  const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const qrRef = useRef<HTMLCanvasElement>(null);
+
+  const create = async () => {
+    setBusy(true);
+    setError(null);
+    try { setCode(await expect(api().createInvite(role, ttl))); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+    finally { setBusy(false); }
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code ?? '');
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+      store.toast('success', 'Invite code copied.');
+    } catch { store.toast('error', 'Copy failed. Select the code and copy it manually.'); }
+  };
+  const saveQr = () => {
+    if (!qrRef.current) return;
+    const link = document.createElement('a');
+    link.download = 'helix-invite.png';
+    link.href = qrRef.current.toDataURL('image/png');
+    link.click();
+  };
+
+  return (
+    <section className="card invite-qr-panel">
+      <h3 className="card-title">QR invite <span className="aux">{snapshot.group?.groupName ?? 'Current drive'}</span></h3>
+      {!canManage ? (
+        <Notice tone="warn">You need admin permission to create an invite for this drive.</Notice>
+      ) : code ? (
+        <>
+          <div className="invite-qr-box"><QRCodeCanvas ref={qrRef} value={code} size={176} level="M" marginSize={3} title={`Invite to ${snapshot.group?.groupName ?? 'shared drive'}`} bgColor="#ffffff" fgColor="#111827" /></div>
+          <p className="muted invite-qr-caption">Scan this code to request access to “{snapshot.group?.groupName ?? 'this drive'}”.</p>
+          <div className="code-line invite-code-display">{code}</div>
+          <div className="row wrap invite-qr-actions">
+            <Button small onClick={() => void copy()}>{copied ? 'Copied' : 'Copy code'}</Button>
+            <Button small onClick={saveQr}>Save QR</Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="invite-qr-placeholder"><span>QR</span><small>Generated invite appears here</small></div>
+          <div className="invite-qr-options">
+            <Field label="New member role">
+              <select className="input" value={role} onChange={(event) => setRole(event.target.value as typeof role)}>
+                <option value="editor">Editor</option><option value="viewer">Viewer</option><option value="admin">Admin</option>
+              </select>
+            </Field>
+            <Field label="Code expires after">
+              <select className="input" value={ttl} onChange={(event) => setTtl(Number(event.target.value))}>
+                <option value={24}>24 hours</option><option value={24 * 3}>3 days</option><option value={24 * 7}>7 days</option><option value={24 * 30}>30 days</option>
+              </select>
+            </Field>
+          </div>
+          {error ? <Notice tone="bad">{error}</Notice> : null}
+          <Button variant="primary" busy={busy} disabled={!canManage} onClick={() => void create()}>Create QR invite</Button>
+        </>
+      )}
+      {canManage && code ? <Button small variant="subtle" className="invite-new-code" onClick={() => setCode(null)}>Create another code</Button> : null}
+      <p className="muted invite-network-note">Friends outside your LAN need a reachable peer or the same relay address configured in this drive's settings.</p>
+    </section>
+  );
+}
+
 function InviteModal({ onClose }: { onClose: () => void }): React.ReactElement {
   const [role, setRole] = useState<'admin' | 'editor' | 'viewer'>('editor');
   const [ttl, setTtl] = useState(24 * 7);

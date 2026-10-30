@@ -504,16 +504,34 @@ updater download/install, Explorer mount/enumeration, and migration restart
 remain unverified. Keep the separate multi-drive and prior UI-runtime tracker
 items PROCESSING until their outstanding runtime checks pass.
 
+2026-10-31 - Invite page join, approval, and QR layout
+Replaced the automatic invite modal page with a sketch-inspired two-column
+layout: a full-width invite-code join row at the top, real current-drive join
+approvals on the lower left, and signed QR invite creation on the lower right.
+Invite previews use the existing preview API; joining uses the existing
+joinGroup API, displays the selected local volume, and offers 0 B contribution
+until the user configures storage later. Admin approvals call the existing
+approve/decline APIs. QR creation, copy, and save use the current drive's real
+invite API; non-admins still can join but see a truthful permission state for
+approvals and QR creation. The layout collapses to one column on narrow screens.
+Changed: packages/desktop/src/renderer/views/Dashboard.tsx and
+packages/desktop/src/renderer/styles.css. `npm run typecheck`, `npm run build`,
+and `git diff --check` passed. No tests were added or run because this was a
+renderer-only change. The Electron screen was not opened for visual interaction
+testing, and no new release was published; the published v0.1.7 does not include
+this later local invite-page change.
+
 ================================================================================
 
 Last updated: 2026-10-31 (Asia/Karachi)
 Repository: D:\HELIX FINAL
 GitHub: https://github.com/dxpdeagle/helix-drive
-Current branch: main. Release source commit/tag: 85acd27 / v0.1.7 (this
-documentation-only completion update follows the published tag).
-Current source package version: 0.1.7
+Current branch: main. Invite source is prepared locally as v0.1.8; public release is pending GitHub authentication/network.
+Current source package version: 0.1.8
 Latest verified public release/tag: v0.1.7
 https://github.com/dxpdeagle/helix-drive/releases/tag/v0.1.7
+The later Invite page layout changes are local and uncommitted; they are not in
+the published v0.1.7 installer.
 
 ================================================================================
 ACTIVE TASK TRACKER
@@ -522,6 +540,9 @@ MULTI-DRIVE / DRIVES-FIRST / CUSTOM DRIVE NAMES: PROCESSING
 UI REFINEMENT / STORAGE TREE / HELIX PALETTE: PROCESSING
 ALL-SCREEN HELIX THEME / USER LOGO LAYOUT / 0.1.7 RELEASE: DONE
 (completed 2026-10-31; source checks, Windows package/workflow, public assets verified)
+INVITE JOIN / APPROVAL / QR PAGE LAYOUT: DONE
+(completed 2026-10-31; typecheck/build/diff check passed; runtime visual review pending)
+INVITE PAGE V0.1.8 PACKAGE: LOCAL BUILD READY; PUBLIC UPDATE BLOCKED (GitHub token invalid and network denied)
 User request: unlimited drive entries (no artificial software count cap),
 user-chosen drive names, optional invitations, shared finite storage budget,
 and a Drives-first app flow. Work started 2026-10-31.
