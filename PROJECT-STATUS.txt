@@ -370,14 +370,28 @@ added/run and any resulting defects are fixed. Next: exercise the desktop flow
 with a legacy profile fixture and two created drives; check occupied/no-free-
 letter mount behavior on Windows.
 
+2026-10-31 - HELIX 0.1.5 update published
+At the user's request, bumped root and desktop package versions to 0.1.5,
+committed implementation as 53d3cf0, and pushed main plus tag v0.1.5. Local
+installer packaging first hit EBUSY because the previous release/win-unpacked
+README.txt was locked by a running process; no process was closed. Packaging
+then succeeded into the separate release-0.1.5 directory. GitHub Actions run
+41121963170 completed successfully in 7m52s: npm ci, vendor, build, Windows
+installer packaging, and release upload all passed. Public release is
+https://github.com/dxpdeagle/helix-drive/releases/tag/v0.1.5 and is not a draft;
+it contains Helix-Setup-0.1.5.exe, its blockmap, and latest.yml. The updater can
+now detect the release when the user checks for updates. Installer was not run
+on this PC, and runtime/Explorer migration checks remain outstanding, so the
+feature tracker remains PROCESSING despite successful release publication.
+
 ================================================================================
 
 Last updated: 2026-10-31 (Asia/Karachi)
 Repository: D:\HELIX FINAL
 GitHub: https://github.com/dxpdeagle/helix-drive
-Current source commit: ee7fd2d
-Current desktop release: v0.1.4
-Release: https://github.com/dxpdeagle/helix-drive/releases/tag/v0.1.4
+Current source commit: 53d3cf0 (multi-drive release source; status-only follow-up may advance main)
+Current desktop release: v0.1.5
+Release: https://github.com/dxpdeagle/helix-drive/releases/tag/v0.1.5
 
 ================================================================================
 ACTIVE TASK TRACKER
@@ -401,7 +415,8 @@ KNOWN LIMITATIONS: only the selected drive's HelixNode and Explorer mount run in
 the active desktop context; switching stops the previous node. Drive letters
 remain finite. New drives can be created with zero local contribution; logical
 capacity depends on actual peer contributions and replication. No installer or
-Windows Explorer validation was run in this session.
+Windows Explorer validation was run on this PC; CI packaged and published the
+installer but did not install or exercise Explorer mounting.
 ================================================================================
 
 HANDOFF RULES FOR THE NEXT AI
