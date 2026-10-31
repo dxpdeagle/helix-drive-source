@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { FileEntry, GroupSnapshot, VersionView } from '../../shared/types';
 import { api, expect } from '../api';
@@ -166,19 +166,12 @@ export function Files({ snapshot }: { snapshot: GroupSnapshot }): React.ReactEle
       {snapshot.group ? <DriveStorage snapshot={snapshot} /> : null}
       <div className="file-manager-shell">
         <aside className="file-manager-sidebar">
-          <button className={`file-nav-item${path === '/' && !searching ? ' active' : ''}`} onClick={() => { setQuery(''); store.setPath('/'); }}>
-            <IconDrive size={15} /><span>Shared drive</span>
-          </button>
-          <div className="file-nav-heading">Current folder</div>
-          <div className="file-nav-path" title={path}>{path === '/' ? 'Drive root' : path}</div>
-          <div className="file-nav-heading">Folders here</div>
-          {entries === null ? <span className="file-nav-empty">Loading folders…</span> : null}
-          {shown.filter((entry) => entry.kind === 'dir').map((entry) => (
-            <button key={entry.nodeId} className={`file-nav-item${path === entry.path ? ' active' : ''}`} onClick={() => { setQuery(''); store.setPath(entry.path); }} title={entry.name}>
-              <IconFolder size={15} /><span>{entry.name}</span>
-            </button>
-          ))}
-          {entries !== null && !shown.some((entry) => entry.kind === 'dir') ? <span className="file-nav-empty">No folders in this location</span> : null}
+          <div className="file-nav-heading">Folder tree</div>
+          <FolderTree
+            currentPath={path}
+            refreshToken={reloadTick}
+            onNavigate={(folder) => { setQuery(''); store.setPath(folder); }}
+          />
         </aside>
 
         <main className="file-manager-main">
@@ -365,6 +358,157 @@ export function Files({ snapshot }: { snapshot: GroupSnapshot }): React.ReactEle
           onClose={() => setHistoryTarget(null)}
         />
       ) : null}
+    </div>
+  );
+}
+
+function FolderTree({
+  currentPath,
+  refreshToken,
+  onNavigate,
+}: {
+  currentPath: string;
+  refreshToken: number;
+  onNavigate: (folder: string) => void;
+}): React.ReactElement {
+  const [folders, setFolders] = useState<Record<string, FileEntry[]>>({});
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(['/']));
+  const [loading, setLoading] = useState<Set<string>>(() => new Set());
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const cache = useRef(new Map<string, FileEntry[]>());
+  const pending = useRef(new Map<string, Promise<FileEntry[]>>());
+
+  const loadChildren = useCallback(async (folder: string): Promise<FileEntry[]> => {
+    const cached = cache.current.get(folder);
+    if (cached) return cached;
+    const inFlight = pending.current.get(folder);
+    if (inFlight) return inFlight;
+
+    setLoading((previous) => new Set(previous).add(folder));
+    const request = (async () => {
+      try {
+        const children = expectSync(await api().listFiles(folder))
+          .filter((entry) => entry.kind === 'dir')
+          .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+        cache.current.set(folder, children);
+        setFolders((previous) => ({ ...previous, [folder]: children }));
+        setErrors((previous) => {
+          const next = { ...previous };
+          delete next[folder];
+          return next;
+        });
+        return children;
+      } catch (error) {
+        setErrors((previous) => ({ ...previous, [folder]: error instanceof Error ? error.message : String(error) }));
+        return [];
+      } finally {
+        pending.current.delete(folder);
+        setLoading((previous) => {
+          const next = new Set(previous);
+          next.delete(folder);
+          return next;
+        });
+      }
+    })();
+    pending.current.set(folder, request);
+    return request;
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const expandedPath = new Set(['/']);
+      let parent = '/';
+      await loadChildren(parent);
+      for (const part of currentPath.split('/').filter(Boolean)) {
+        const siblings = cache.current.get(parent) ?? await loadChildren(parent);
+        const match = siblings.find((entry) => entry.name === part && entry.kind === 'dir');
+        if (!match) break;
+        parent = match.path;
+        expandedPath.add(parent);
+        await loadChildren(parent);
+      }
+      if (!cancelled) setExpanded(expandedPath);
+    })();
+    return () => { cancelled = true; };
+  }, [currentPath, loadChildren]);
+
+  useEffect(() => {
+    cache.current.clear();
+    setFolders({});
+    setErrors({});
+    for (const folder of expanded) void loadChildren(folder);
+    // Refresh the currently open branches after folder operations.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshToken, loadChildren]);
+
+  const toggle = (folder: string) => {
+    const opening = !expanded.has(folder);
+    setExpanded((previous) => {
+      const next = new Set(previous);
+      if (opening) next.add(folder);
+      else {
+        for (const branch of next) {
+          if (branch === folder || (folder !== '/' && branch.startsWith(`${folder}/`))) next.delete(branch);
+        }
+      }
+      return next;
+    });
+    if (opening) void loadChildren(folder);
+  };
+
+  const retryRow = (folder: string, depth: number) => errors[folder] ? (
+    <button className="file-tree-retry" style={{ marginLeft: 26 + depth * 18 }} onClick={() => void loadChildren(folder)} title={errors[folder]}>
+      Couldn't load folders · Retry
+    </button>
+  ) : null;
+
+  const renderFolders = (parent: string, depth: number): React.ReactNode => {
+    const children = folders[parent];
+    if (!children) return loading.has(parent) ? <div className="file-tree-hint" style={{ paddingLeft: 28 + depth * 18 }}>Loading folders…</div> : retryRow(parent, depth);
+    if (children.length === 0) return depth === 0 ? <div className="file-tree-hint" style={{ paddingLeft: 28 }}>No folders yet</div> : null;
+    return children.map((folder) => {
+      const isExpanded = expanded.has(folder.path);
+      const canExpand = folder.childCount === undefined || folder.childCount > 0;
+      return (
+        <React.Fragment key={folder.nodeId}>
+          <div className="file-tree-row" style={{ paddingLeft: depth * 18 }}>
+            <button
+              className="file-tree-toggle"
+              aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${folder.name}`}
+              aria-expanded={isExpanded}
+              disabled={!canExpand}
+              onClick={() => toggle(folder.path)}
+            >
+              {loading.has(folder.path) ? '·' : canExpand ? isExpanded ? '⌄' : '›' : ' '}
+            </button>
+            <button
+              className={`file-tree-node${currentPath === folder.path ? ' active' : ''}`}
+              onClick={() => onNavigate(folder.path)}
+              title={folder.path}
+            >
+              <IconFolder size={17} /><span>{folder.name}</span>
+            </button>
+          </div>
+          {isExpanded ? renderFolders(folder.path, depth + 1) : null}
+          {isExpanded ? retryRow(folder.path, depth + 1) : null}
+        </React.Fragment>
+      );
+    });
+  };
+
+  const rootExpanded = expanded.has('/');
+  return (
+    <div className="file-tree" aria-label="Shared drive folders">
+      <div className="file-tree-row">
+        <button className="file-tree-toggle" aria-label={`${rootExpanded ? 'Collapse' : 'Expand'} shared drive`} aria-expanded={rootExpanded} onClick={() => toggle('/')}>
+          {loading.has('/') ? '·' : rootExpanded ? '⌄' : '›'}
+        </button>
+        <button className={`file-tree-node file-tree-root${currentPath === '/' ? ' active' : ''}`} onClick={() => onNavigate('/')}>
+          <IconDrive size={17} /><span>Shared drive</span>
+        </button>
+      </div>
+      {rootExpanded ? renderFolders('/', 0) : null}
     </div>
   );
 }

@@ -558,7 +558,7 @@ Last updated: 2026-10-31 (Asia/Karachi)
 Repository: D:\HELIX FINAL
 GitHub: https://github.com/dxpdeagle/helix-drive
 Current branch: main. Latest app tag v0.1.10; File Manager, Settings layout, and Drives search/removal update is published.
-Current source package version: 0.1.10
+Current source package version: 0.1.11
 Latest verified public release/tag: v0.1.10
 https://github.com/dxpdeagle/helix-drive/releases/tag/v0.1.10
 
@@ -568,6 +568,7 @@ ACTIVE TASK TRACKER
 MULTI-DRIVE / DRIVES-FIRST / CUSTOM DRIVE NAMES: PROCESSING
 UI REFINEMENT / STORAGE TREE / HELIX PALETTE: PROCESSING
 FILE MANAGER / SETTINGS SEQUENCE / DRIVE SEARCH + LOCAL REMOVE V0.1.10: DONE (typecheck/build pass; Actions run 41143618707 passed; public installer/updater assets verified; app UI visual review pending)
+FILE MANAGER FOLDER TREE / LARGER TEXT / FULL-HEIGHT PANELS V0.1.11: PROCESSING
 SETTINGS COMPACT COLUMNS / OPTIONAL WS PEER STARTUP FIX V0.1.9: DONE (published 2026-10-31; run 41140847163 passed; public assets verified; live visual inspection pending)
 ALL-SCREEN HELIX THEME / USER LOGO LAYOUT / 0.1.7 RELEASE: DONE
 (completed 2026-10-31; source checks, Windows package/workflow, public assets verified)
